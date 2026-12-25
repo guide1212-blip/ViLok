@@ -66,9 +66,26 @@ fn is_number_literal(word: &str) -> bool {
     !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit())
 }
 
+/// Spots a number typed with a decimal point or commas, like `2.50` or `1,000`.
+fn number_like(word: &str) -> Option<char> {
+    let digits = word.strip_prefix('-').unwrap_or(word);
+    let mark = digits.chars().find(|c| matches!(c, '.' | ','))?;
+    let well_formed = digits.starts_with(|c: char| c.is_ascii_digit())
+        && digits.ends_with(|c: char| c.is_ascii_digit())
+        && digits.chars().all(|c| c.is_ascii_digit() || c == mark);
+    well_formed.then_some(mark)
+}
+
 fn name_error(word: &str) -> String {
     if RESERVED.contains(&word) {
         return format!("'{word}' is a reserved word. Choose a name like 'my_name'.");
+    }
+    match number_like(word) {
+        Some('.') => {
+            return "Decimals like 2.50 aren't supported yet. Use a whole number, like 3.".into();
+        }
+        Some(_) => return "Write numbers without commas, like 1000.".into(),
+        None => {}
     }
     if !is_number_literal(word)
         && word

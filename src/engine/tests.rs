@@ -799,3 +799,22 @@ fn conditions_define_names_only_when_both_paths_do() {
         "teen\n"
     );
 }
+
+#[test]
+fn explains_decimals_and_commas_in_numbers() {
+    rejects(
+        "set price to 2.50",
+        "Decimals like 2.50 aren't supported yet.",
+    );
+    rejects(
+        "set price to -0.5",
+        "Decimals like 2.50 aren't supported yet.",
+    );
+    rejects("show 1 + 2.5", "Decimals like 2.50 aren't supported yet.");
+    rejects(
+        "set total to 1,000",
+        "Write numbers without commas, like 1000.",
+    );
+    rejects("set price2 to 1", "not digits");
+    rejects("set price to 2.", "Names use lowercase letters");
+}
