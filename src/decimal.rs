@@ -259,6 +259,14 @@ impl Decimal {
         self.coefficient < 0
     }
 
+    /// Converts this value to `i64` when it is a whole number in range.
+    pub fn to_i64(self) -> Option<i64> {
+        if self.scale != 0 {
+            return None;
+        }
+        i64::try_from(self.coefficient).ok()
+    }
+
     /// Whether this value is a whole number.
     pub fn is_whole(self) -> bool {
         self.scale == 0

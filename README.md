@@ -26,7 +26,7 @@ ViLok is an early preview. It runs programs in a terminal, and nothing has been 
 
 | Works today | Not yet |
 | --- | --- |
-| Text and whole numbers, including negatives | Decimals and `/` (decided, not connected yet) |
+| Text, whole numbers and exact decimals, including negatives | Lists and reusable tasks (approved internally, not connected yet) |
 | `+`, `-` and `*`, with brackets when signs mix | Lists |
 | `with` to join a label and a value | Reusable tasks |
 | `show`, `ask for text`, `ask for a number` | File commands (permission model tested, still switched off) |

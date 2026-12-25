@@ -1,6 +1,7 @@
 mod parser;
 
 use crate::budget::{self, AnswerError, AnswerReader, Budgets, LimitedWriter};
+use crate::decimal::{Decimal, DecimalError};
 
 use std::collections::HashMap;
 use std::io::{BufRead, Write};
@@ -14,7 +15,7 @@ enum Kind {
 
 #[derive(Clone, Debug, PartialEq)]
 enum Value {
-    Number(i64),
+    Number(Decimal),
     Text(Rc<str>),
 }
 
@@ -37,12 +38,14 @@ enum Sign {
     Add,
     Sub,
     Mul,
+    Div,
     With,
 }
 
 enum Expression<'a> {
     Single(Term<'a>),
     Chain(Sign, Vec<Expression<'a>>),
+    Round(Box<Expression<'a>>, u32),
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -91,7 +94,7 @@ impl Term<'_> {
         }
     }
 
-    fn number(&self, values: &Values) -> i64 {
+    fn number(&self, values: &Values) -> Decimal {
         let Value::Number(n) = self.get(values) else {
             unreachable!("check requires a number here")
         };
@@ -99,26 +102,21 @@ impl Term<'_> {
     }
 }
 
-fn checked_math(sign: Sign, left: i64, right: i64) -> Result<i64, &'static str> {
+fn decimal_error(error: DecimalError) -> &'static str {
+    match error {
+        DecimalError::DivisionByZero => "You cannot divide by zero.",
+        DecimalError::ResultTooLarge | DecimalError::LiteralTooLarge => "The result is too large.",
+        DecimalError::ResultTooSmall | DecimalError::LiteralTooSmall => "The result is too small.",
+        _ => "The number is not in the supported range.",
+    }
+}
+
+fn checked_math(sign: Sign, left: Decimal, right: Decimal) -> Result<Decimal, &'static str> {
     match sign {
-        Sign::Add => left.checked_add(right).ok_or(if left < 0 && right < 0 {
-            "The result is too small."
-        } else {
-            "The result is too large."
-        }),
-        Sign::Sub => left.checked_sub(right).ok_or(if left < 0 {
-            "The result is too small."
-        } else {
-            "The result is too large."
-        }),
-        Sign::Mul => left.checked_mul(right).ok_or_else(|| {
-            let negative = (left < 0) ^ (right < 0);
-            if negative {
-                "The result is too small."
-            } else {
-                "The result is too large."
-            }
-        }),
+        Sign::Add => left.checked_add(right).map_err(decimal_error),
+        Sign::Sub => left.checked_sub(right).map_err(decimal_error),
+        Sign::Mul => left.checked_mul(right).map_err(decimal_error),
+        Sign::Div => left.checked_div(right).map_err(decimal_error),
         Sign::With => unreachable!("with is handled as text"),
     }
 }
@@ -127,6 +125,15 @@ impl Expression<'_> {
     fn evaluate(&self, values: &Values, value_limit: usize) -> Result<Value, &'static str> {
         match self {
             Self::Single(term) => Ok(term.get(values)),
+            Self::Round(expression, places) => {
+                let Value::Number(number) = expression.evaluate(values, value_limit)? else {
+                    unreachable!("check requires a number here")
+                };
+                number
+                    .round_to(*places)
+                    .map(Value::Number)
+                    .map_err(decimal_error)
+            }
             Self::Chain(Sign::With, parts) => {
                 let mut joined = String::new();
                 for (index, part) in parts.iter().enumerate() {
@@ -194,15 +201,6 @@ impl Condition<'_> {
     }
 }
 
-fn whole(text: &str) -> Option<i64> {
-    let digits = text.strip_prefix('-').unwrap_or(text);
-    if !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) {
-        text.parse().ok()
-    } else {
-        None
-    }
-}
-
 struct Run<'a, 'io> {
     values: Values<'a>,
     reader: AnswerReader<'io>,
@@ -263,11 +261,24 @@ impl<'a> Run<'a, '_> {
                 return Ok(Value::Text(text.as_str().into()));
             }
             if kind == Kind::Number {
-                if let Some(number) = whole(text.trim()) {
-                    return Ok(Value::Number(number));
-                }
-                if writeln!(self.output, "Enter a whole number, like 5 or -3.").is_err() {
-                    return Err(self.write_error());
+                match Decimal::parse(text.trim()) {
+                    Ok(number) => return Ok(Value::Number(number)),
+                    Err(error) => {
+                        let message = match error {
+                            DecimalError::Empty
+                            | DecimalError::InvalidFormat
+                            | DecimalError::ExponentNotSupported
+                            | DecimalError::TooManyFractionDigits
+                            | DecimalError::LiteralTooLarge
+                            | DecimalError::LiteralTooSmall => {
+                                "Enter a number, like 5, -3 or 2.50."
+                            }
+                            _ => decimal_error(error),
+                        };
+                        if writeln!(self.output, "{message}").is_err() {
+                            return Err(self.write_error());
+                        }
+                    }
                 }
             } else if writeln!(self.output, "Enter plain text without control characters.").is_err()
             {
@@ -321,6 +332,9 @@ impl<'a> Run<'a, '_> {
                 }
                 Action::Repeat(times, body) => {
                     let total = times.number(&self.values);
+                    let Some(total) = total.to_i64() else {
+                        return Err(fail("Use a whole number as the repeat count."));
+                    };
                     if total < 0 {
                         return Err(fail(
                             "The repeat count cannot be negative. Use 0 or a positive number.",

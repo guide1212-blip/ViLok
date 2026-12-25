@@ -23,7 +23,7 @@ show "Total:" with total
 
 `set` stores a value or replaces it. The right side uses the previous value. You can also store text with `set color to "blue"`. Keep each name either text or a number; names are lowercase letters with `_` between words, like `item_price`. A number prompt asks again until it gets a whole number, including negative numbers like `-3`.
 
-Numbers are whole numbers from -9223372036854775808 to 9223372036854775807. Use `+`, `-` and `*` with spaces around the sign. Chain the same sign: `total + price + tax`. To mix signs, add brackets: `price + (price * tax)`. `/` waits for decimals.
+Numbers can be signed whole numbers or exact decimals. Use `+`, `-`, `*` and `/` with spaces around the sign. Chain the same sign: `total + price + tax`. To mix signs, add brackets: `price + (price * tax)`. Division rounds longer results to ten decimal places. Use `round (total / 3) to 2 places` for explicit rounding. Ties round away from zero.
 
 Use a number or a stored count after `repeat`. ViLok reads the count once. A zero count skips the block, so set any running total before the repeat starts.
 
