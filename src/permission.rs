@@ -1547,10 +1547,13 @@ impl SimFs {
         let Ok(resolved) = self.resolve(&target_parts) else {
             return false;
         };
-        let Some(object) = self.lookup(&resolved.canonical).and_then(|node| match &node.kind {
-            NodeKind::File { object } => Some(*object),
-            _ => None,
-        }) else {
+        let Some(object) = self
+            .lookup(&resolved.canonical)
+            .and_then(|node| match &node.kind {
+                NodeKind::File { object } => Some(*object),
+                _ => None,
+            })
+        else {
             return false;
         };
         if path.len() > 1 {
