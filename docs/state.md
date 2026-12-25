@@ -18,7 +18,7 @@ Use the [ViLok board](https://github.com/users/sazid63/projects/2/views/1) and l
 - [specification.md](specification.md) describes exactly what the 0.3 rules do. Proposals for the rest of the language are in [design/](design/README.md).
 - Scripts cannot access files, websites, secrets or the shell. Only the runner reads the program selected by the user.
 
-- The merged host budget layer bounds source, one answer, all answers and output. A host limit for joined text values stops `with` from growing one value without bound. An exact decimal module (`src/decimal.rs`) is merged and tested but not yet connected to the language. The default-deny permission model remains a simulation; an isolated [read-only capability proof](design/read-only-capability-proof.md) adds reference-protocol tests and Linux-only native experiments. Real file commands remain disabled, and the public interpreter is not sandboxed for filesystem access.
+- The merged host budget layer bounds source, one answer, all answers and output. A host limit for joined text values stops `with` from growing one value without bound. An exact decimal module (`src/decimal.rs`) is merged and tested but not yet connected to the language. The default-deny permission model remains a simulation; PR #41 adds an isolated [read-only capability proof](design/read-only-capability-proof.md) with reference-protocol tests and Linux-only native experiments. Real file commands remain disabled, and the public interpreter is not sandboxed for filesystem access. The experimental bounded list core (`src/list.rs`) with a shared run budget was merged in PR #40, next to the [bounded-lists RFC](design/bounded-lists.md) and its open choices for Sajid. See the [threat model](design/threat-model.md) and [security testing notes](security-testing.md).
 
 ## Waiting on Sajid
 
@@ -37,7 +37,7 @@ Check [open PRs](https://github.com/sazid63/ViLok/pulls) and the latest session 
 - Measure the [input budget test profile](design/input-limits.md) before choosing runner defaults. No fixed language-wide input size was adopted.
 - Before release, verify that the [license text](../LICENSE) and Cargo metadata are included in release packages. Follow the [release checklist](release-checklist.md).
 - Try the quiz and shopping program with first-time users. Check whether they can change the question and fix a mistake using the error message.
-- Lists are still a proposal. Build and test the [five file permissions](design/permission-language.md) from question 12 before enabling file commands. Internet access also needs separate checks. Simple windows are still planned.
+- Lists are still a proposal. The experimental bounded list core and [RFC](design/bounded-lists.md) are merged; settle its open decisions with Sajid before any parser or engine wiring. Build and test the [five file permissions](design/permission-language.md) from question 12 before enabling file commands. Internet access also needs separate checks. Simple windows are still planned.
 
 ## Current limits
 
