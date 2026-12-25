@@ -4,6 +4,7 @@ pub mod engine;
 pub mod list;
 pub mod permission;
 pub mod record;
+pub mod task;
 pub mod web;
 
 #[cfg(target_arch = "wasm32")]
