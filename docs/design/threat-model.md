@@ -55,7 +55,7 @@ The next safety step is the permission model in `src/permission.rs`. It is teste
 | `vilok demo` | Built-in quiz and stdin | Same default run budgets |
 | `engine::check_with_budgets` | Any Rust host caller's source | Length check before parsing |
 | `Program::run_with_budgets` | Answer reader and output writer | Bounded answers, cumulative total, limited output, step limit |
-| `playground/src/worker.js` and `src/wasm.rs` | Browser source and Input lines | JS pre-check before encoding, allocation cap, length checks again in Rust, 256 KiB output cap |
+| `web-ui/src/ingress.rs`, `web-ui/src/worker.rs` and legacy `src/wasm.rs` | Browser source and Input lines | Rust pre-checks host UTF-16 text for UTF-8 byte sizes before allocation; rejects oversized values at UI and worker; shared native budgets; 256 KiB output cap |
 | `src/permission.rs` (simulation only) | Declarations and script actions | Default deny, resolved-target scope checks, trusted approvals |
 
 ## Threat cases and enforcement

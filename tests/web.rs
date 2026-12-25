@@ -358,8 +358,16 @@ fn site_and_playground_build_and_verify_in_fresh_directories() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let work = temp_dir("site");
     let dist = work.join("dist");
-    let wasm = work.join("vilok.wasm");
-    fs::write(&wasm, b"\0asm-test").unwrap();
+    let wasm = work.join("ui-bundle");
+    fs::create_dir_all(&wasm).unwrap();
+    fs::write(wasm.join("vilok_ui_bg.wasm"), b"\0asm-test").unwrap();
+    for file in ["vilok_ui.js", "ui-page.js", "ui-worker.js"] {
+        fs::write(
+            wasm.join(file),
+            "// fixture; actual bindings are tested by browser build",
+        )
+        .unwrap();
+    }
 
     let playground_dist = work.join("playground-dist");
     let stats = site::build_playground(&root, &playground_dist, &wasm).unwrap();
@@ -374,7 +382,7 @@ fn site_and_playground_build_and_verify_in_fresh_directories() {
     assert_eq!(built.routes, 20);
     assert!(built.total_bytes > 0);
     let checked = verify::verify_site(&dist).unwrap();
-    assert_eq!(checked.required_artifacts, 23);
+    assert_eq!(checked.required_artifacts, 28);
     assert_eq!(checked.search_entries, 28);
     assert_eq!(checked.query_links, 21);
     assert!(checked.checked_links > 600);
@@ -402,7 +410,11 @@ fn site_and_playground_build_and_verify_in_fresh_directories() {
     let dist_no_wasm = work.join("dist-no-wasm");
     let built_without_wasm = site::build_site(&root, &dist_no_wasm, None).unwrap();
     assert!(!built_without_wasm.has_wasm);
-    assert!(!dist_no_wasm.join("playground-app/vilok.wasm").exists());
+    assert!(
+        !dist_no_wasm
+            .join("playground-app/src/vilok_ui_bg.wasm")
+            .exists()
+    );
     let page_without_wasm = fs::read_to_string(dist_no_wasm.join("playground/index.html")).unwrap();
     assert!(page_without_wasm.contains("cargo run --bin vilok-web -- website-build"));
     assert!(!page_without_wasm.contains("node website/build.mjs"));
@@ -414,8 +426,16 @@ fn site_and_playground_build_and_verify_in_fresh_directories() {
 fn site_verifier_rejects_broken_links_trackers_and_non_playground_wasm() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let work = temp_dir("verify");
-    let wasm = work.join("vilok.wasm");
-    fs::write(&wasm, b"\0asm-test").unwrap();
+    let wasm = work.join("ui-bundle");
+    fs::create_dir_all(&wasm).unwrap();
+    fs::write(wasm.join("vilok_ui_bg.wasm"), b"\0asm-test").unwrap();
+    for file in ["vilok_ui.js", "ui-page.js", "ui-worker.js"] {
+        fs::write(
+            wasm.join(file),
+            "// fixture; actual bindings are tested by browser build",
+        )
+        .unwrap();
+    }
 
     let dist = work.join("dist-a");
     site::build_site(&root, &dist, Some(&wasm)).unwrap();
