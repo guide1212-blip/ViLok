@@ -13,6 +13,5 @@ end repeat
 if items is 0
     show "Your basket is empty."
 otherwise
-    show "Total in dollars"
-    show total
+    show "Total in dollars:" with total
 end if

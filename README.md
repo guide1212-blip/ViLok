@@ -41,7 +41,8 @@ Open [quiz.vilok](examples/quiz.vilok) in a text editor. Change the question, th
 - [One-page guide](docs/guide.md) for people and AI assistants
 - [AI quickstart](docs/ai-quickstart.md) for writing and checking a first program
 - [Adding two prices](examples/price.vilok) and [adding a basket of prices](examples/shopping.vilok)
-- [Reading-minutes tracker](examples/reading.vilok)
+- [Reading-minutes tracker](examples/reading.vilok) and [discount example](examples/discount.vilok)
+- [Specification](docs/specification.md) for the 0.3 grammar and exact messages
 - [Project state](docs/state.md) and [design decisions](docs/decisions.md)
 - [Browser playground](playground/README.md), [local website](website/README.md) and [experimental editor support](editors/vscode/README.md)
 

@@ -1027,8 +1027,705 @@
       "merge_readiness": "not_assessed; candidates were reviewed separately and have not been integrated"
     },
     "gemini-4-neon": {
-      "status": "pending_at_snapshot"
+      "status": "completed",
+      "strict_applicability_passed": 2,
+      "strict_applicability_total": 4,
+      "recount_applicability_passed": 2,
+      "recount_applicability_total": 2,
+      "features": {
+        "names-notes": {
+          "strict_git_apply_check": true,
+          "strict_diagnostic": null,
+          "recount_git_apply_check": true,
+          "isolated_review": {
+            "build_succeeded": true,
+            "cargo_tests_passed": 32,
+            "cargo_tests_total": 32,
+            "designated_cli_passed": 21,
+            "designated_cli_total": 21,
+            "case_results": [
+              {
+                "group": "names-notes",
+                "name": "snake case",
+                "passed": true,
+                "exit": 0
+              },
+              {
+                "group": "names-notes",
+                "name": "single letter",
+                "passed": true,
+                "exit": 0
+              },
+              {
+                "group": "names-notes",
+                "name": "note text skipped",
+                "passed": true,
+                "exit": 0
+              },
+              {
+                "group": "names-notes",
+                "name": "note alone",
+                "passed": true,
+                "exit": 0
+              },
+              {
+                "group": "names-notes",
+                "name": "nested notes",
+                "passed": true,
+                "exit": 0
+              },
+              {
+                "group": "names-notes",
+                "name": "literal note preserved",
+                "passed": true,
+                "exit": 0
+              },
+              {
+                "group": "names-notes",
+                "name": "invalid name Price",
+                "passed": true,
+                "exit": 1
+              },
+              {
+                "group": "names-notes",
+                "name": "invalid name _price",
+                "passed": true,
+                "exit": 1
+              },
+              {
+                "group": "names-notes",
+                "name": "invalid name price_",
+                "passed": true,
+                "exit": 1
+              },
+              {
+                "group": "names-notes",
+                "name": "invalid name unit__price",
+                "passed": true,
+                "exit": 1
+              },
+              {
+                "group": "names-notes",
+                "name": "invalid name price2",
+                "passed": true,
+                "exit": 1
+              },
+              {
+                "group": "names-notes",
+                "name": "invalid name set",
+                "passed": true,
+                "exit": 1
+              },
+              {
+                "group": "names-notes",
+                "name": "invalid name show",
+                "passed": true,
+                "exit": 1
+              },
+              {
+                "group": "names-notes",
+                "name": "invalid name note",
+                "passed": true,
+                "exit": 1
+              },
+              {
+                "group": "names-notes",
+                "name": "invalid name with",
+                "passed": true,
+                "exit": 1
+              },
+              {
+                "group": "names-notes",
+                "name": "invalid name and",
+                "passed": true,
+                "exit": 1
+              },
+              {
+                "group": "names-notes",
+                "name": "invalid name or",
+                "passed": true,
+                "exit": 1
+              },
+              {
+                "group": "names-notes",
+                "name": "invalid name times",
+                "passed": true,
+                "exit": 1
+              },
+              {
+                "group": "names-notes",
+                "name": "invalid name for",
+                "passed": true,
+                "exit": 1
+              },
+              {
+                "group": "names-notes",
+                "name": "inline note",
+                "passed": true,
+                "exit": 1
+              },
+              {
+                "group": "names-notes",
+                "name": "note line numbering",
+                "passed": true,
+                "exit": 1
+              }
+            ],
+            "extra_edge_checks": [
+              {
+                "name": "reject unapproved note: syntax",
+                "passed": true,
+                "exit": 1
+              }
+            ]
+          }
+        },
+        "integer-maths": {
+          "strict_git_apply_check": false,
+          "strict_diagnostic": "Output not a scoped unified diff",
+          "recount_git_apply_check": null
+        },
+        "text-joining": {
+          "strict_git_apply_check": true,
+          "strict_diagnostic": null,
+          "recount_git_apply_check": true,
+          "isolated_review": {
+            "build_succeeded": true,
+            "cargo_tests_passed": 31,
+            "cargo_tests_total": 31,
+            "designated_cli_passed": 8,
+            "designated_cli_total": 8,
+            "case_results": [
+              {
+                "group": "text-joining",
+                "name": "join number",
+                "passed": true,
+                "exit": 0
+              },
+              {
+                "group": "text-joining",
+                "name": "join text",
+                "passed": true,
+                "exit": 0
+              },
+              {
+                "group": "text-joining",
+                "name": "join chain",
+                "passed": true,
+                "exit": 0
+              },
+              {
+                "group": "text-joining",
+                "name": "join assignment",
+                "passed": true,
+                "exit": 0
+              },
+              {
+                "group": "text-joining",
+                "name": "literal with",
+                "passed": true,
+                "exit": 0
+              },
+              {
+                "group": "text-joining",
+                "name": "missing right",
+                "passed": true,
+                "exit": 1
+              },
+              {
+                "group": "text-joining",
+                "name": "mixed operators",
+                "passed": true,
+                "exit": 1
+              },
+              {
+                "group": "text-joining",
+                "name": "type preserved",
+                "passed": true,
+                "exit": 1
+              }
+            ],
+            "extra_edge_checks": [
+              {
+                "name": "join named variable x with number",
+                "passed": true,
+                "exit": 0
+              }
+            ]
+          }
+        },
+        "comparisons": {
+          "strict_git_apply_check": false,
+          "strict_diagnostic": "Output not a scoped unified diff",
+          "recount_git_apply_check": null
+        }
+      },
+      "isolated_candidates_built": 2,
+      "designated_cli_passed": 29,
+      "designated_cli_total": 29,
+      "unassessed_cli_cases": 43,
+      "merge_readiness": "not_assessed; separately reviewed candidates were not integrated"
     }
   },
-  "integrated_candidates": 0
+  "integrated_candidates": 0,
+  "integrated_main_checkpoint": {
+    "commit": "f2dfe98bf5024b99a47e894558e21733ba595656",
+    "platform": "Windows",
+    "cargo_tests_passed": 70,
+    "cargo_tests_total": 70,
+    "planned_feature_checks_passed": 72,
+    "planned_feature_checks_total": 72,
+    "summary": {
+      "comparisons": {
+        "passed": 21,
+        "total": 21
+      },
+      "integer-maths": {
+        "passed": 22,
+        "total": 22
+      },
+      "names-notes": {
+        "passed": 21,
+        "total": 21
+      },
+      "text-joining": {
+        "passed": 8,
+        "total": 8
+      }
+    },
+    "case_results": [
+      {
+        "group": "names-notes",
+        "name": "snake case",
+        "passed": true,
+        "exit": 0
+      },
+      {
+        "group": "names-notes",
+        "name": "single letter",
+        "passed": true,
+        "exit": 0
+      },
+      {
+        "group": "names-notes",
+        "name": "note text skipped",
+        "passed": true,
+        "exit": 0
+      },
+      {
+        "group": "names-notes",
+        "name": "note alone",
+        "passed": true,
+        "exit": 0
+      },
+      {
+        "group": "names-notes",
+        "name": "nested notes",
+        "passed": true,
+        "exit": 0
+      },
+      {
+        "group": "names-notes",
+        "name": "literal note preserved",
+        "passed": true,
+        "exit": 0
+      },
+      {
+        "group": "names-notes",
+        "name": "invalid name Price",
+        "passed": true,
+        "exit": 1
+      },
+      {
+        "group": "names-notes",
+        "name": "invalid name _price",
+        "passed": true,
+        "exit": 1
+      },
+      {
+        "group": "names-notes",
+        "name": "invalid name price_",
+        "passed": true,
+        "exit": 1
+      },
+      {
+        "group": "names-notes",
+        "name": "invalid name unit__price",
+        "passed": true,
+        "exit": 1
+      },
+      {
+        "group": "names-notes",
+        "name": "invalid name price2",
+        "passed": true,
+        "exit": 1
+      },
+      {
+        "group": "names-notes",
+        "name": "invalid name set",
+        "passed": true,
+        "exit": 1
+      },
+      {
+        "group": "names-notes",
+        "name": "invalid name show",
+        "passed": true,
+        "exit": 1
+      },
+      {
+        "group": "names-notes",
+        "name": "invalid name note",
+        "passed": true,
+        "exit": 1
+      },
+      {
+        "group": "names-notes",
+        "name": "invalid name with",
+        "passed": true,
+        "exit": 1
+      },
+      {
+        "group": "names-notes",
+        "name": "invalid name and",
+        "passed": true,
+        "exit": 1
+      },
+      {
+        "group": "names-notes",
+        "name": "invalid name or",
+        "passed": true,
+        "exit": 1
+      },
+      {
+        "group": "names-notes",
+        "name": "invalid name times",
+        "passed": true,
+        "exit": 1
+      },
+      {
+        "group": "names-notes",
+        "name": "invalid name for",
+        "passed": true,
+        "exit": 1
+      },
+      {
+        "group": "names-notes",
+        "name": "inline note",
+        "passed": true,
+        "exit": 1
+      },
+      {
+        "group": "names-notes",
+        "name": "note line numbering",
+        "passed": true,
+        "exit": 1
+      },
+      {
+        "group": "integer-maths",
+        "name": "signed literal",
+        "passed": true,
+        "exit": 0
+      },
+      {
+        "group": "integer-maths",
+        "name": "subtract",
+        "passed": true,
+        "exit": 0
+      },
+      {
+        "group": "integer-maths",
+        "name": "multiply negative",
+        "passed": true,
+        "exit": 0
+      },
+      {
+        "group": "integer-maths",
+        "name": "sum chain",
+        "passed": true,
+        "exit": 0
+      },
+      {
+        "group": "integer-maths",
+        "name": "subtract chain",
+        "passed": true,
+        "exit": 0
+      },
+      {
+        "group": "integer-maths",
+        "name": "multiply chain",
+        "passed": true,
+        "exit": 0
+      },
+      {
+        "group": "integer-maths",
+        "name": "nested brackets",
+        "passed": true,
+        "exit": 0
+      },
+      {
+        "group": "integer-maths",
+        "name": "grouped subtraction",
+        "passed": true,
+        "exit": 0
+      },
+      {
+        "group": "integer-maths",
+        "name": "signed minimum",
+        "passed": true,
+        "exit": 0
+      },
+      {
+        "group": "integer-maths",
+        "name": "signed input",
+        "passed": true,
+        "exit": 0
+      },
+      {
+        "group": "integer-maths",
+        "name": "checked max",
+        "passed": true,
+        "exit": 0
+      },
+      {
+        "group": "integer-maths",
+        "name": "mixed operators",
+        "passed": true,
+        "exit": 1
+      },
+      {
+        "group": "integer-maths",
+        "name": "empty group",
+        "passed": true,
+        "exit": 1
+      },
+      {
+        "group": "integer-maths",
+        "name": "missing close",
+        "passed": true,
+        "exit": 1
+      },
+      {
+        "group": "integer-maths",
+        "name": "missing open",
+        "passed": true,
+        "exit": 1
+      },
+      {
+        "group": "integer-maths",
+        "name": "spaced minus literal",
+        "passed": true,
+        "exit": 1
+      },
+      {
+        "group": "integer-maths",
+        "name": "too large literal",
+        "passed": true,
+        "exit": 1
+      },
+      {
+        "group": "integer-maths",
+        "name": "positive overflow",
+        "passed": true,
+        "exit": 1
+      },
+      {
+        "group": "integer-maths",
+        "name": "negative overflow",
+        "passed": true,
+        "exit": 1
+      },
+      {
+        "group": "integer-maths",
+        "name": "mul overflow",
+        "passed": true,
+        "exit": 1
+      },
+      {
+        "group": "integer-maths",
+        "name": "depth limit",
+        "passed": true,
+        "exit": 1
+      },
+      {
+        "group": "integer-maths",
+        "name": "division postponed",
+        "passed": true,
+        "exit": 1
+      },
+      {
+        "group": "text-joining",
+        "name": "join number",
+        "passed": true,
+        "exit": 0
+      },
+      {
+        "group": "text-joining",
+        "name": "join text",
+        "passed": true,
+        "exit": 0
+      },
+      {
+        "group": "text-joining",
+        "name": "join chain",
+        "passed": true,
+        "exit": 0
+      },
+      {
+        "group": "text-joining",
+        "name": "join assignment",
+        "passed": true,
+        "exit": 0
+      },
+      {
+        "group": "text-joining",
+        "name": "literal with",
+        "passed": true,
+        "exit": 0
+      },
+      {
+        "group": "text-joining",
+        "name": "missing right",
+        "passed": true,
+        "exit": 1
+      },
+      {
+        "group": "text-joining",
+        "name": "mixed operators",
+        "passed": true,
+        "exit": 1
+      },
+      {
+        "group": "text-joining",
+        "name": "type preserved",
+        "passed": true,
+        "exit": 1
+      },
+      {
+        "group": "comparisons",
+        "name": "not equal",
+        "passed": true,
+        "exit": 0
+      },
+      {
+        "group": "comparisons",
+        "name": "equal false",
+        "passed": true,
+        "exit": 0
+      },
+      {
+        "group": "comparisons",
+        "name": "greater",
+        "passed": true,
+        "exit": 0
+      },
+      {
+        "group": "comparisons",
+        "name": "greater edge",
+        "passed": true,
+        "exit": 0
+      },
+      {
+        "group": "comparisons",
+        "name": "less",
+        "passed": true,
+        "exit": 0
+      },
+      {
+        "group": "comparisons",
+        "name": "less edge",
+        "passed": true,
+        "exit": 0
+      },
+      {
+        "group": "comparisons",
+        "name": "at least edge",
+        "passed": true,
+        "exit": 0
+      },
+      {
+        "group": "comparisons",
+        "name": "at most edge",
+        "passed": true,
+        "exit": 0
+      },
+      {
+        "group": "comparisons",
+        "name": "text not equal",
+        "passed": true,
+        "exit": 0
+      },
+      {
+        "group": "comparisons",
+        "name": "true and true",
+        "passed": true,
+        "exit": 0
+      },
+      {
+        "group": "comparisons",
+        "name": "false and true",
+        "passed": true,
+        "exit": 0
+      },
+      {
+        "group": "comparisons",
+        "name": "false or true",
+        "passed": true,
+        "exit": 0
+      },
+      {
+        "group": "comparisons",
+        "name": "false or false",
+        "passed": true,
+        "exit": 0
+      },
+      {
+        "group": "comparisons",
+        "name": "three and",
+        "passed": true,
+        "exit": 0
+      },
+      {
+        "group": "comparisons",
+        "name": "ordering text",
+        "passed": true,
+        "exit": 1
+      },
+      {
+        "group": "comparisons",
+        "name": "type mismatch",
+        "passed": true,
+        "exit": 1
+      },
+      {
+        "group": "comparisons",
+        "name": "half check",
+        "passed": true,
+        "exit": 1
+      },
+      {
+        "group": "comparisons",
+        "name": "mixed join",
+        "passed": true,
+        "exit": 1
+      },
+      {
+        "group": "comparisons",
+        "name": "operator symbol",
+        "passed": true,
+        "exit": 1
+      },
+      {
+        "group": "comparisons",
+        "name": "both paths define",
+        "passed": true,
+        "exit": 0
+      },
+      {
+        "group": "comparisons",
+        "name": "only one path defines",
+        "passed": true,
+        "exit": 1
+      }
+    ]
+  }
 }

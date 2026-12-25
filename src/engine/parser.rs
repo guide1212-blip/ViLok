@@ -5,8 +5,86 @@ type Names<'a> = HashMap<&'a str, Kind>;
 const SMART_QUOTES: [char; 2] = ['“', '”'];
 const QUOTE_HELP: &str =
     "Use straight double quotes, like \"Hello\". Replace the curly quotes around the text.";
+const BRACKET_HELP: &str = "Add brackets to show which part comes first, like a + (b - c).";
 const DIAGNOSTIC_NAME_LIMIT: usize = 32;
-const COMMANDS: [&str; 5] = ["set", "show", "ask", "if", "repeat"];
+const COMMANDS: [&str; 6] = ["set", "show", "ask", "if", "repeat", "note"];
+const START_WORDS: &str = "Start with 'set', 'show', 'ask', 'if', 'repeat' or 'note'.";
+const RESERVED: &[&str] = &[
+    "set",
+    "to",
+    "is",
+    "show",
+    "ask",
+    "for",
+    "text",
+    "number",
+    "as",
+    "if",
+    "otherwise",
+    "end",
+    "repeat",
+    "times",
+    "not",
+    "more",
+    "less",
+    "than",
+    "at",
+    "least",
+    "most",
+    "and",
+    "or",
+    "with",
+    "note",
+];
+
+fn is_valid_name(name: &str) -> bool {
+    if name.is_empty() || RESERVED.contains(&name) {
+        return false;
+    }
+    let bytes = name.as_bytes();
+    if !bytes[0].is_ascii_lowercase() || !bytes[bytes.len() - 1].is_ascii_lowercase() {
+        return false;
+    }
+    let mut previous_underscore = false;
+    for &byte in bytes {
+        if byte == b'_' {
+            if previous_underscore {
+                return false;
+            }
+            previous_underscore = true;
+        } else if byte.is_ascii_lowercase() {
+            previous_underscore = false;
+        } else {
+            return false;
+        }
+    }
+    true
+}
+
+fn is_number_literal(word: &str) -> bool {
+    let digits = word.strip_prefix('-').unwrap_or(word);
+    !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit())
+}
+
+fn name_error(word: &str) -> String {
+    if RESERVED.contains(&word) {
+        return format!("'{word}' is a reserved word. Choose a name like 'my_name'.");
+    }
+    if !is_number_literal(word)
+        && word
+            .bytes()
+            .any(|byte| matches!(byte, b'+' | b'-' | b'*' | b'/'))
+    {
+        return "Leave spaces around '+'. Do the same for '-' and '*'.".into();
+    }
+    if word.bytes().any(|byte| byte.is_ascii_uppercase()) {
+        return "Use lowercase letters in names, like 'price' or 'my_name'.".into();
+    }
+    if word.bytes().any(|byte| byte.is_ascii_digit()) {
+        return "Names use lowercase letters and '_' only, not digits. Try 'my_name'.".into();
+    }
+    "Use lowercase letters, with '_' only between them, like 'my_name'.".into()
+}
 
 fn words(mut text: &str) -> Result<Vec<&str>, String> {
     if text.starts_with("```") {
@@ -30,15 +108,24 @@ fn words(mut text: &str) -> Result<Vec<&str>, String> {
                 return Err("Remove control characters from the text.".into());
             }
             end + 2
+        } else if text.starts_with('(') || text.starts_with(')') {
+            1
         } else {
-            let end = text.find(char::is_whitespace).unwrap_or(text.len());
+            let end = text
+                .find(|character: char| {
+                    character.is_whitespace() || character == '(' || character == ')'
+                })
+                .unwrap_or(text.len());
             if text[..end].contains(SMART_QUOTES) {
                 return Err(QUOTE_HELP.into());
             }
             end
         };
         let (word, rest) = text.split_at(size);
-        if !rest.is_empty() && !rest.starts_with(char::is_whitespace) {
+        if word.starts_with('"')
+            && !rest.is_empty()
+            && !rest.starts_with(|character: char| character.is_whitespace() || character == ')')
+        {
             return Err("Leave a space after the closing quote.".into());
         }
         result.push(word);
@@ -48,10 +135,8 @@ fn words(mut text: &str) -> Result<Vec<&str>, String> {
 }
 
 fn define<'a>(names: &mut Names<'a>, name: &'a str, kind: Kind) -> Result<(), String> {
-    if !name.bytes().all(|b| b.is_ascii_alphabetic()) || matches!(name, "set" | "is" | "to") {
-        return Err(
-            "Choose a name like 'price' using letters A to Z. Avoid 'set', 'to' and 'is'.".into(),
-        );
+    if !is_valid_name(name) {
+        return Err(name_error(name));
     }
     if names.get(name).is_some_and(|old| *old != kind) {
         return Err(if name.len() <= DIAGNOSTIC_NAME_LIMIT {
@@ -68,15 +153,15 @@ fn term<'a>(word: &'a str, names: &Names) -> Result<(Term<'a>, Kind), String> {
     if let Some(text) = word.strip_prefix('"').and_then(|s| s.strip_suffix('"')) {
         return Ok((Term::Literal(Value::Text(text.into())), Kind::Text));
     }
-    if word.bytes().all(|b| b.is_ascii_digit()) {
-        let number = whole(word)
-            .ok_or_else(|| format!("Use a smaller number. The largest is {}.", i64::MAX))?;
+    if is_number_literal(word) {
+        let number = whole(word).ok_or_else(|| {
+            "This whole number is out of range. Whole numbers go from -9223372036854775808 to 9223372036854775807."
+                .to_string()
+        })?;
         return Ok((Term::Literal(Value::Number(number)), Kind::Number));
     }
-    if !word.bytes().all(|b| b.is_ascii_alphabetic()) {
-        return Err(
-            "Use a name, a whole number or text in double quotes. Leave spaces around '+'.".into(),
-        );
+    if !is_valid_name(word) {
+        return Err(name_error(word));
     }
     let kind = names.get(word).ok_or_else(|| {
         if word.len() <= DIAGNOSTIC_NAME_LIMIT {
@@ -90,31 +175,224 @@ fn term<'a>(word: &'a str, names: &Names) -> Result<(Term<'a>, Kind), String> {
     Ok((Term::Name(word), *kind))
 }
 
-fn expression<'a>(parts: &[&'a str], names: &Names) -> Result<(Expression<'a>, Kind), String> {
-    match parts {
-        [word] => {
-            let (value, kind) = term(word, names)?;
-            Ok((Expression::Single(value), kind))
+fn parse_sign(word: &str) -> Result<Option<Sign>, String> {
+    match word {
+        "+" => Ok(Some(Sign::Add)),
+        "-" => Ok(Some(Sign::Sub)),
+        "*" => Ok(Some(Sign::Mul)),
+        "with" => Ok(Some(Sign::With)),
+        "/" => Err("Division is coming with decimals.".into()),
+        "x" => Err("Use * to multiply.".into()),
+        "note" => Err("Write 'note' at the start of a note.".into()),
+        _ => Ok(None),
+    }
+}
+
+fn parse_part<'a>(
+    parts: &[&'a str],
+    pos: &mut usize,
+    names: &Names,
+    depth: usize,
+) -> Result<(Expression<'a>, Kind), String> {
+    if depth > 32 {
+        return Err("Too many brackets inside each other. Use at most 32 levels.".into());
+    }
+    let Some(&token) = parts.get(*pos) else {
+        return Err("Expected a value after the sign.".into());
+    };
+    if token == "(" {
+        *pos += 1;
+        if parts.get(*pos) == Some(&")") {
+            return Err("Brackets need a value inside, like (1 + 2).".into());
         }
-        [left, "+", right] => {
-            let (a, x) = term(left, names)?;
-            let (b, y) = term(right, names)?;
-            if x != Kind::Number || y != Kind::Number {
-                return Err(
-                    "Only numbers can be added. To show text and a number, use two 'show' lines."
-                        .into(),
-                );
+        let (inner, kind) = parse_expr(parts, pos, names, depth + 1)?;
+        match parts.get(*pos) {
+            Some(&")") => {
+                *pos += 1;
+                Ok((inner, kind))
             }
-            Ok((Expression::Sum(a, b), Kind::Number))
+            _ => Err("Close this '(' with ')'.".into()),
         }
-        _ if parts.iter().any(|w| matches!(*w, "-" | "*" | "/" | "x")) => {
-            Err("This preview can only add, using '+'. Other maths is not ready yet.".into())
+    } else if token == ")" {
+        Err("Remove the extra ')' or add '(' before it.".into())
+    } else if token == "-" {
+        Err("Expected a value before '-'. For a negative number, write -3 with no space.".into())
+    } else if matches!(token, "+" | "*" | "with") {
+        Err("Expected a value before the sign.".into())
+    } else if token == "/" {
+        Err("Division is coming with decimals.".into())
+    } else if token == "note" {
+        Err("Write 'note' at the start of a note.".into())
+    } else {
+        let (value, kind) = term(token, names)?;
+        *pos += 1;
+        Ok((Expression::Single(value), kind))
+    }
+}
+
+fn parse_expr<'a>(
+    parts: &[&'a str],
+    pos: &mut usize,
+    names: &Names,
+    depth: usize,
+) -> Result<(Expression<'a>, Kind), String> {
+    let (first_expr, first_kind) = parse_part(parts, pos, names, depth)?;
+    let mut active_sign: Option<Sign> = None;
+    let mut items = vec![first_expr];
+
+    while *pos < parts.len() {
+        let word = parts[*pos];
+        if word == ")" {
+            break;
         }
-        _ if parts.iter().filter(|w| **w == "+").count() > 1 => Err(
-            "Add two values at a time. Store the first sum with 'set', then add the next value."
+        let Some(sign) = parse_sign(word)? else {
+            return Err("Use +, -, * or 'with' between values.".into());
+        };
+        if let Some(previous) = active_sign {
+            if previous != sign {
+                return Err(BRACKET_HELP.into());
+            }
+        } else {
+            active_sign = Some(sign);
+        }
+        *pos += 1;
+        let (next_expr, next_kind) = parse_part(parts, pos, names, depth)?;
+        if sign != Sign::With && (first_kind != Kind::Number || next_kind != Kind::Number) {
+            return Err(
+                "Only numbers can be used with +, -, or *. Use 'with' to join text.".into(),
+            );
+        }
+        items.push(next_expr);
+    }
+
+    match active_sign {
+        None => Ok((items.pop().unwrap(), first_kind)),
+        Some(Sign::With) => Ok((Expression::Chain(Sign::With, items), Kind::Text)),
+        Some(sign) => Ok((Expression::Chain(sign, items), Kind::Number)),
+    }
+}
+
+fn expression<'a>(parts: &[&'a str], names: &Names) -> Result<(Expression<'a>, Kind), String> {
+    if parts.is_empty() {
+        return Err("Expected a value, like 20 or \"Hello\".".into());
+    }
+    let mut pos = 0;
+    let (expr, kind) = parse_expr(parts, &mut pos, names, 0)?;
+    if pos != parts.len() {
+        return Err(if parts[pos] == ")" {
+            "Remove the extra ')' or add '(' before it.".into()
+        } else {
+            "Use +, -, * or 'with' between values.".into()
+        });
+    }
+    Ok((expr, kind))
+}
+
+fn parse_comparison<'a>(tokens: &[&'a str], names: &Names) -> Result<Comparison<'a>, String> {
+    if tokens.iter().any(|word| matches!(*word, "=" | "==")) {
+        return Err("Use 'is' to compare, like 'if age is 18'.".into());
+    }
+    if tokens
+        .iter()
+        .any(|word| matches!(*word, ">" | "<" | ">=" | "<=" | "!="))
+    {
+        return Err(
+            "Use words to compare: 'is not', 'is more than', 'is less than', 'is at least' or 'is at most'."
                 .into(),
-        ),
-        _ => Err("Use one value or two numbers joined by '+', like 2 + 3.".into()),
+        );
+    }
+    let (left_tok, op, right_tok) = match tokens {
+        [left, "is", right] => (*left, ComparisonOp::Is, *right),
+        [left, "is", "not", right] => (*left, ComparisonOp::IsNot, *right),
+        [left, "is", "more", "than", right] => (*left, ComparisonOp::MoreThan, *right),
+        [left, "is", "less", "than", right] => (*left, ComparisonOp::LessThan, *right),
+        [left, "is", "at", "least", right] => (*left, ComparisonOp::AtLeast, *right),
+        [left, "is", "at", "most", right] => (*left, ComparisonOp::AtMost, *right),
+        _ => {
+            if let Some(last) = tokens.last() {
+                match *last {
+                    "is" => {
+                        return Err("Add a value after 'is', like 'if age is 18'.".into());
+                    }
+                    "not" if tokens.len() >= 3 && tokens[tokens.len() - 2] == "is" => {
+                        return Err("Add a value after 'is not', like 'if age is not 18'.".into());
+                    }
+                    "than" => {
+                        return Err(
+                            "Add a value after 'is more than' or 'is less than', like 'if age is more than 18'."
+                                .into(),
+                        );
+                    }
+                    "least" => {
+                        return Err(
+                            "Add a value after 'is at least', like 'if age is at least 18'.".into(),
+                        );
+                    }
+                    "most" => {
+                        return Err(
+                            "Add a value after 'is at most', like 'if age is at most 18'.".into(),
+                        );
+                    }
+                    _ => {}
+                }
+            }
+            return Err("Try 'if age is 18' or 'if age is at least 18'.".into());
+        }
+    };
+    let (left, left_kind) = term(left_tok, names)?;
+    let (right, right_kind) = term(right_tok, names)?;
+    if left_kind != right_kind {
+        return Err("Compare two numbers or two pieces of text. Check the quotes.".into());
+    }
+    if matches!(
+        op,
+        ComparisonOp::MoreThan
+            | ComparisonOp::LessThan
+            | ComparisonOp::AtLeast
+            | ComparisonOp::AtMost
+    ) && left_kind != Kind::Number
+    {
+        return Err(
+            "Only numbers can be more or less than each other. Use 'is' or 'is not' for text."
+                .into(),
+        );
+    }
+    Ok(Comparison { left, op, right })
+}
+
+fn parse_condition<'a>(tokens: &[&'a str], names: &Names) -> Result<Condition<'a>, String> {
+    let has_and = tokens.contains(&"and");
+    let has_or = tokens.contains(&"or");
+    if has_and && has_or {
+        return Err(
+            "Use either 'and' or 'or' in one 'if'. Put the other choice in an 'if' inside it."
+                .into(),
+        );
+    }
+    let joiner = if has_and {
+        Some("and")
+    } else if has_or {
+        Some("or")
+    } else {
+        None
+    };
+    let Some(joiner) = joiner else {
+        return Ok(Condition::Single(parse_comparison(tokens, names)?));
+    };
+
+    let mut comparisons = Vec::new();
+    for part in tokens.split(|word| *word == joiner) {
+        if part.len() <= 1 {
+            return Err(
+                "Write the whole check on both sides, like 'age is 13 or age is 14'.".into(),
+            );
+        }
+        comparisons.push(parse_comparison(part, names)?);
+    }
+    if has_and {
+        Ok(Condition::All(comparisons))
+    } else {
+        Ok(Condition::Any(comparisons))
     }
 }
 
@@ -123,8 +401,8 @@ fn spaced_name(words: &[&str]) -> Option<String> {
     (words.len() > 1
         && words
             .iter()
-            .all(|w| w.bytes().all(|b| b.is_ascii_alphabetic())))
-    .then(|| format!("Names can't have spaces. Try '{}'.", words.concat()))
+            .all(|word| !word.is_empty() && word.bytes().all(|byte| byte.is_ascii_lowercase())))
+    .then(|| format!("Names can't have spaces. Try '{}'.", words.join("_")))
 }
 
 /// Explains common slips from other languages before the general message.
@@ -134,7 +412,7 @@ fn near_miss(tokens: &[&str]) -> String {
     if lower != first
         && matches!(
             lower.as_str(),
-            "set" | "show" | "ask" | "if" | "repeat" | "otherwise" | "end"
+            "set" | "show" | "ask" | "if" | "repeat" | "otherwise" | "end" | "note"
         )
     {
         return format!("Commands are lowercase. Write '{lower}'.");
@@ -145,9 +423,9 @@ fn near_miss(tokens: &[&str]) -> String {
         "endrepeat" => "Write 'end repeat' as two words.".into(),
         "print" | "echo" | "say" => "Use 'show' to display something, like show \"Hello\".".into(),
         _ if first.starts_with('#') || first.starts_with("//") => {
-            "ViLok has no notes yet. Remove this line.".into()
+            "Write 'note' at the start of a note.".into()
         }
-        _ => "Start with 'set', 'show', 'ask', 'if' or 'repeat'.".into(),
+        _ => START_WORDS.into(),
     }
 }
 
@@ -156,6 +434,12 @@ fn is_unquoted_phrase(parts: &[&str], names: &Names) -> bool {
         && parts.iter().all(|word| {
             !names.contains_key(*word) && word.bytes().all(|byte| byte.is_ascii_alphabetic())
         })
+}
+
+fn has_operator(words: &[&str]) -> bool {
+    words
+        .iter()
+        .any(|word| matches!(*word, "+" | "-" | "*" | "/" | "with" | "note"))
 }
 
 fn one_edit_or_swap(left: &[u8], right: &[u8]) -> bool {
@@ -223,7 +507,7 @@ fn command_error(word: &str) -> String {
             }
             if one_edit_or_swap(word_bytes, command.as_bytes()) {
                 if suggestion.is_some() {
-                    return "Start with 'set', 'show', 'ask', 'if' or 'repeat'.".into();
+                    return START_WORDS.into();
                 }
                 suggestion = Some(command);
             }
@@ -232,7 +516,15 @@ fn command_error(word: &str) -> String {
             return format!("Did you mean '{command}'? Commands are lowercase.");
         }
     }
-    "Start with 'set', 'show', 'ask', 'if' or 'repeat'.".into()
+    START_WORDS.into()
+}
+
+fn is_note_line(trimmed: &str) -> bool {
+    trimmed == "note"
+        || trimmed
+            .strip_prefix("note")
+            .and_then(|rest| rest.chars().next())
+            .is_some_and(char::is_whitespace)
 }
 
 struct Parser<'a> {
@@ -280,7 +572,7 @@ impl<'a> Parser<'a> {
                         return Err("Add a value after 'to', like 'set price to 20'.".into());
                     }
                     if parts.len() > 1
-                        && !parts.contains(&"+")
+                        && !has_operator(parts)
                         && parts[0].starts_with('"')
                         && parts[0].ends_with('"')
                     {
@@ -304,7 +596,7 @@ impl<'a> Parser<'a> {
                 }
                 ["show", first, rest @ ..]
                     if !rest.is_empty()
-                        && !rest.contains(&"+")
+                        && !has_operator(rest)
                         && first.starts_with('"')
                         && first.ends_with('"') =>
                 {
@@ -348,14 +640,8 @@ impl<'a> Parser<'a> {
                 ["if", _, "is"] => {
                     return Err("Add a value after 'is', like 'if age is 18'.".into());
                 }
-                ["if", left, "is", right] => {
-                    let (a, x) = term(left, names)?;
-                    let (b, y) = term(right, names)?;
-                    if x != y {
-                        return Err(
-                            "Compare two numbers or two pieces of text. Check the quotes.".into(),
-                        );
-                    }
+                ["if", cond_tokens @ ..] => {
+                    let cond = parse_condition(cond_tokens, names)?;
                     let mut yes_names = names.clone();
                     let yes = self.block(&mut yes_names, depth + 1)?;
                     let mut no_names = names.clone();
@@ -372,7 +658,7 @@ impl<'a> Parser<'a> {
                             names.insert(name, kind);
                         }
                     }
-                    Action::If(a, b, yes, no)
+                    Action::If(cond, yes, no)
                 }
                 ["repeat", count, "times"] => {
                     let (times, kind) = term(count, names)?;
@@ -412,20 +698,6 @@ impl<'a> Parser<'a> {
                 ["ask", ..] => {
                     return Err("Try 'ask for text as name' or 'ask for a number as age'.".into());
                 }
-                ["if", rest @ ..]
-                    if rest.iter().any(|w| {
-                        matches!(*w, "not" | ">" | "<" | ">=" | "<=" | "!=" | "more" | "less")
-                    }) =>
-                {
-                    return Err(
-                        "This preview only checks if two things are the same, like 'if age is 18'."
-                            .into(),
-                    );
-                }
-                ["if", rest @ ..] if rest.iter().any(|w| matches!(*w, "=" | "==")) => {
-                    return Err("Use 'is' to compare, like 'if age is 18'.".into());
-                }
-                ["if", ..] => return Err("Try 'if age is 18'.".into()),
                 ["repeat", ..] => return Err("Try 'repeat 3 times'.".into()),
                 ["end"] => return Err("Write 'end if' or 'end repeat'.".into()),
                 ["otherwise", ..] => {
@@ -439,7 +711,7 @@ impl<'a> Parser<'a> {
                 }
                 _ => {
                     let message = near_miss(&tokens);
-                    if message == "Start with 'set', 'show', 'ask', 'if' or 'repeat'." {
+                    if message == START_WORDS {
                         return Err(command_error(tokens.first().copied().unwrap_or_default()));
                     }
                     return Err(message);
@@ -455,10 +727,12 @@ pub fn check(source: &str) -> Result<Program<'_>, String> {
     let error = |line: usize, why: String| format!("Line {line}: {why} No steps ran.");
     let mut lines = Vec::new();
     for (index, text) in source.trim_start_matches('\u{feff}').lines().enumerate() {
-        if !text.trim().is_empty() {
-            let line = index + 1;
-            lines.push((line, words(text.trim()).map_err(|why| error(line, why))?));
+        let trimmed = text.trim();
+        if trimmed.is_empty() || is_note_line(trimmed) {
+            continue;
         }
+        let line = index + 1;
+        lines.push((line, words(trimmed).map_err(|why| error(line, why))?));
     }
     let mut parser = Parser {
         lines: lines.into_iter().peekable(),

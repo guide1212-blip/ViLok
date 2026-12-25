@@ -56,6 +56,7 @@ fn every_example_checks_without_prompting() {
         "savings.vilok",
         "packing.vilok",
         "practice.vilok",
+        "discount.vilok",
     ] {
         let output = check(name);
         assert_success(&output);
@@ -77,8 +78,23 @@ fn original_examples_run() {
 
     let shopping = run("shopping.vilok", b"Ada\n2\n10\n5\n");
     assert_success(&shopping);
-    assert!(text(&shopping.stdout).contains("Total in dollars"));
-    assert_eq!(last_line(&text(&shopping.stdout)), Some("15"));
+    assert!(text(&shopping.stdout).contains("Total in dollars: 15"));
+}
+
+#[test]
+fn discount_example_runs() {
+    let discounted = run("discount.vilok", b"60\n2\n");
+    assert_success(&discounted);
+    let stdout = text(&discounted.stdout);
+    assert!(stdout.contains("Subtotal: 120"));
+    assert!(stdout.contains("Discount: 10"));
+    assert_eq!(last_line(&stdout), Some("Total: 110"));
+
+    let full_price = run("discount.vilok", b"10\n1\n");
+    assert_success(&full_price);
+    let stdout = text(&full_price.stdout);
+    assert!(stdout.contains("Subtotal: 10"));
+    assert!(stdout.contains("No discount."));
 }
 
 #[test]
@@ -86,7 +102,7 @@ fn savings_adds_deposits_and_retries_invalid_numbers() {
     let output = run("savings.vilok", b"not a number\n2\n15\n20\n");
     assert_success(&output);
     let stdout = text(&output.stdout);
-    assert!(stdout.contains("Enter a whole number from 0 to"));
+    assert!(stdout.contains("Enter a whole number, like 5 or -3."));
     assert!(stdout.contains("Savings in whole dollars:"));
     assert_eq!(last_line(&stdout), Some("35"));
 }

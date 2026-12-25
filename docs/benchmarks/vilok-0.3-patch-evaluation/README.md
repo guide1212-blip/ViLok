@@ -59,7 +59,24 @@ The single failed acceptance assertion was the mixed-operator diagnostic. The pr
 
 These are four separate candidate builds, not one integrated implementation. Applicability and the finite suite do not establish merge readiness or interaction safety; no model-generated implementation was integrated.
 
-Other model runs: Claude Opus 5.5 errored before scoring due to a provider quota-reservation refusal; Gemini 4 Neon remains pending. Do not treat errors or pending records as scored failures. No claims of cross-model semantic superiority can be drawn.
+## Gemini 4 Neon completed candidate review
+
+Gemini 4 Neon passed the strict applicability gate on 2/4 features: names/notes and text joining. Both also passed a separate strict and recounted check in isolated Git roots, with the exact frozen source hashes verified before application and changed parser hashes verified afterward. Integer arithmetic and comparisons returned no scoped unified diff; no patch was available to build for either feature. The two applicable candidates were manually reviewed for scope, then built and tested with locked, offline Cargo.
+
+| Feature | Strict applicability | Recounted applicability | Isolated review |
+|---|---|---|---|
+| Names and notes | Pass | Pass | Build passed; 32/32 Cargo tests, 21/21 CLI checks |
+| Integer arithmetic | Fail: no scoped diff | Not applicable | Not built or tested |
+| Text joining | Pass | Pass | Build passed; 31/31 Cargo tests, 8/8 CLI checks |
+| Comparisons | Fail: no scoped diff | Not applicable | Not built or tested |
+
+Both previous pilot edge cases passed on the corresponding Neon candidates: "note:" was rejected with exit 1, and a variable named "x" joined with 3 produced "2 3". Across the two separate builds, all 29 designated CLI cases passed; the other 43 cases were not scored as candidate behavior because their patches were unavailable. No candidate was integrated. These results do not establish how separate changes would interact in the real language.
+
+Claude Opus 5.5's earlier attempt was refused before scoring due to a provider quota reservation. No scored result is recorded for it here. Provider errors are not measured patch failures.
+
+## Integrated main checkpoint
+
+The separately integrated 0.3 language implementation at [f2dfe98bf5024b99a47e894558e21733ba595656](https://github.com/sazid63/ViLok/commit/f2dfe98bf5024b99a47e894558e21733ba595656) was built on Windows from a checkout with no source changes relative to that commit. The same frozen harness, without any adjustments, now passes **72/72** CLI cases (names/notes 21/21, arithmetic 22/22, joining 8/8, comparisons 21/21). The repository's own suite also passes 70/70 tests. This is a checkpoint of the integrated code, not an additional model candidate or evidence of production-grade security. No benchmark-generated patch was applied to main as part of this experiment.
 
 ## Reproduce baseline or check a trusted build
 

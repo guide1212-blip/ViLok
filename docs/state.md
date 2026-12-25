@@ -1,6 +1,6 @@
 # Current state
 
-Last checked against main at `8c93f92` on 2026-12-26. Replace old facts when the project changes.
+Last checked on 2026-12-26 against the 0.3 integration branch. Replace old facts when the project changes.
 
 ## Shared work
 
@@ -8,44 +8,36 @@ Use the [ViLok board](https://github.com/users/sazid63/projects/2/views/1) and l
 
 ## Working now
 
-- ViLok 0.2.0 is a terminal preview written in Rust. The source and project harness are on GitHub on main.
-- Programs store text and non-negative whole numbers, add two numbers, show results, ask questions, compare for equality and repeat steps.
-- The checker examines all paths before a program runs. Wrong number answers get another try. The runner stops on overflow or closed input.
-- See [the current guide](guide.md), [the quiz](../examples/quiz.vilok) and [the shopping total](../examples/shopping.vilok). These examples run. The older Claude draft covers more features.
+- ViLok is a terminal preview written in Rust. The source and project harness are on GitHub. The approved 0.3 language rules are implemented: lowercase snake_case names and reserved words, `note` lines, signed checked `+`, `-` and `*` with brackets, text joining with `with`, and comparison words with `and`/`or`. The package version in `Cargo.toml` and editor metadata stays 0.2.0 until Sajid approves a release number.
+- Programs store text and signed whole numbers, do checked `+`, `-` and `*` (no `/` or decimals yet), join values with `with`, show results, ask questions, compare with words, combine checks with `and` or `or`, and repeat steps. A line starting with `note` is skipped.
+- The checker examines all paths before a program runs, keeps each name to one kind, and asks for brackets when signs mix. Wrong number answers get another try. The runner stops on overflow, a negative repeat count or closed input.
+- See [the current guide](guide.md), [the quiz](../examples/quiz.vilok), [the shopping total](../examples/shopping.vilok) and [the discount example](../examples/discount.vilok). These examples run. The older Claude draft covers more features.
 - The [playground](../playground/README.md) runs the same Rust interpreter as WebAssembly in a worker. Enter answers in **Input lines** before pressing Run. The browser caps output at 256 KiB.
 - The [website](../website/README.md) builds locally with the playground embedded. The [installation guide](installation.md) covers Windows and Unix packaging. The [experimental editor extension](../editors/vscode/README.md) includes highlighting and 12 snippets. A merged build does not establish that a release or live site has been published.
-- The merged Rust suite has 26 tests (20 engine and 6 terminal). GitHub Actions checks Rust on Windows, macOS and Linux. Run the [browser checks](../CONTRIBUTING.md#browser-checks) separately.
-- [specification.md](specification.md) describes exactly what 0.2.0 does. Proposals for the rest of the language are in [design/](design/README.md).
+- The Rust suite has 70 tests (43 engine, 6 CLI, 12 diagnostics and 9 example tests). GitHub Actions checks Rust on Windows, macOS and Linux. Run the [browser checks](../CONTRIBUTING.md#browser-checks) separately.
+- [specification.md](specification.md) describes exactly what the 0.3 rules do. Proposals for the rest of the language are in [design/](design/README.md).
 - Scripts cannot access files, websites, secrets or the shell. Only the runner reads the program selected by the user.
 
 ## Waiting on Sajid
 
 - The remaining version 1 wording, including site and secret permissions, file types and windows. The original [command draft](https://claude.ai/artifact/8jsLoR9ZGT3yhFmfWFFcMq) and four proposed programs are separate from this preview. The original draft files were stored in the Claude project under vilok-v1.
 - Whether the file type check should be `if kind of photo is "picture"`.
-- Language questions 10, 11 and 13 to 15 in [decisions-needed.md](design/decisions-needed.md). Questions 1 to 7 are for 0.3. Questions 8 and 9 are [decided for later](design/arithmetic.md).
+- Language questions 10, 11 and 13 to 15 in [decisions-needed.md](design/decisions-needed.md). Questions 1 to 7 are built as 0.3. Questions 8, 9 and 12 are [decided for later](decisions.md#decimal-arithmetic).
+- Whether to bump the package version from 0.2.0 to 0.3 and publish a release.
 
 ## Work outside main
 
-Check [open PRs](https://github.com/sazid63/ViLok/pulls) and the latest session handoff before starting overlapping work.
-
-| Work | Reported base | Reported local head |
-| --- | --- | --- |
-| Starter kit, three examples, first steps and example tests | `0a3ac56` | `3505722` on `work/starter-kit` |
-| Diagnostics, reading tracker, AI quickstart and tests | `2a0afd7` | `0b723b9` on `work/ai-learning-improvements` |
-
-Copilot reported 50 passing tests in a combined Linux checkout. This includes unmerged work. Check for a newer combined patch before recovering the two components. Apply only one version of each change, then retest in a clean checkout. Verify the new guides and examples are tracked.
-
-Website and playground QA has a separate worktree on `work/website-quality-and-polish`. Check its status before editing those areas. A static build does not verify an interactive browser session.
+Check [open PRs](https://github.com/sazid63/ViLok/pulls) and the latest session handoff before starting overlapping work. The previously reported starter-kit, diagnostics, website and playground branches are merged. Website and playground QA is part of main; check open PRs before editing those areas.
 
 ## Next
 
-- Review pending engine patches before implementing the [approved 0.3 plan](design/build-0.3.md). Start with names and notes, then arithmetic and brackets, text joining with `with`, then comparisons and conditions. Update the guide and tests as each part lands.
+- Settle decimal storage and display formatting with Sajid, then implement `/`, decimals and `round x to 2 places` from the [decided arithmetic rules](design/arithmetic.md).
 - Measure the [input budget test profile](design/input-limits.md) before choosing runner defaults. No fixed language-wide input size was adopted.
+- Update playground lessons, its AI prompt and editor highlighting/snippets for the 0.3 forms.
 - Before release, verify that the [license text](../LICENSE) and Cargo metadata are included in release packages. Follow the [release checklist](release-checklist.md).
 - Try the quiz and shopping program with first-time users. Check whether they can change the question and fix a mistake using the error message.
-- Settle decimal storage and formatting before implementing division after 0.3. Lists are still a proposal.
-- Build and test the [five file permissions](design/permission-language.md) from question 12 before enabling file commands. Internet access also needs separate checks. Simple windows are still planned.
+- Lists are still a proposal. Build and test the [five file permissions](design/permission-language.md) from question 12 before enabling file commands. Internet access also needs separate checks. Simple windows are still planned.
 
 ## Current limits
 
-The number range, name rules, depth of 32 blocks and one million steps are temporary implementation limits. There are no decimals, lists, reusable functions, file commands or windows yet.
+The number range, lowercase name rules, depth of 32 blocks and 32 brackets, and one million steps are temporary implementation limits. There are no decimals, division, lists, reusable functions, file commands or windows yet.
