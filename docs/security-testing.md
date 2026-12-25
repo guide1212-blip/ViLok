@@ -15,7 +15,7 @@ These notes record what was measured and tested on the merged host budget layer 
 
 ## Isolated read-only capability proof
 
-The proof is separate from the public interpreter and does not change its language, host budgets or dependencies. The root `cargo test --locked` run passed **165 tests** with **1 ignored manual benchmark** (108 library, 13 budgets, 6 CLI, 12 diagnostics, 9 examples, 4 security CLI and 13 web). The isolated proof package passed **14 tests**: 5 protocol-model, 1 cap-std capability-directory, and 8 Linux-native tests.
+The proof is separate from the public interpreter and does not change its language, host budgets or dependencies. The root `cargo test --locked` run passed **166 tests** with **1 ignored manual benchmark** (109 library, 13 budgets, 6 CLI, 12 diagnostics, 9 examples, 4 security CLI and 13 web). The isolated proof package passed **14 tests**: 5 protocol-model, 1 cap-std capability-directory, and 8 Linux-native tests.
 
 Native file-system evidence is from Linux x86_64, kernel `6.12.121-adc.1`, Rust `1.100.1`. Only disposable temporary roots and synthetic sentinel files were accessed. The native tests include positive in-root reads, sibling-prefix rejection, path-form rejection, symlink and hard-link refusal, and barrier-coordinated root/descendant replacement. No native Windows/macOS or real mount fixture ran; those are **unverified**, not passed. The proof's read limit is local to the prototype and does not change ViLok's host budget defaults.
 
