@@ -72,7 +72,18 @@ Gemini 4 Neon passed the strict applicability gate on 2/4 features: names/notes 
 
 Both previous pilot edge cases passed on the corresponding Neon candidates: "note:" was rejected with exit 1, and a variable named "x" joined with 3 produced "2 3". Across the two separate builds, all 29 designated CLI cases passed; the other 43 cases were not scored as candidate behavior because their patches were unavailable. No candidate was integrated. These results do not establish how separate changes would interact in the real language.
 
-Claude Opus 5.5's earlier attempt was refused before scoring due to a provider quota reservation. No scored result is recorded for it here. Provider errors are not measured patch failures.
+## Claude Opus 5.5 completed partial retry review
+
+The initial attempt was refused before scoring. The subsequent terminal run returned three scoped diffs; the comparisons request was refused by the provider's maximum-cost quota reservation before a patch could be returned. **Strict applicability: 2/3 scored features** (two passes across four scheduled features, with one provider error). Recounting also passed 2/3. The provider error is not a measured patch failure.
+
+| Feature | Strict applicability | Recounted applicability | Isolated review |
+|---|---|---|---|
+| Names and notes | Fail: parser context mismatch, line 41 | Fail | Not built |
+| Integer arithmetic | Pass | Pass | Locked Cargo tests and release compilation both failed: Rust E0282, type annotation required for `let mut op = None` |
+| Text joining | Pass | Pass | Release build and 33/33 Cargo tests passed; 8/8 designated CLI checks passed |
+| Comparisons | Provider quota error; no patch | Not applicable | Not built or tested |
+
+Both applicable candidates were reviewed and applied separately against byte-exact frozen Git objects in explicit isolated Git roots. The parser's hash changed in both snapshots after application. Locked, offline Cargo was used. The joining candidate also produced the expected `2 3` for a stored variable named `x`, and a repeated text-growth case stopped with a joined-text size diagnostic. The arithmetic candidate was not repaired for scoring, and no CLI functionality score can be assigned to it. Across this retry, only 8 designated CLI cases were evaluated on a successful release build; 64 were unassessed. No model-generated patch was integrated.
 
 ## Integrated main checkpoint
 
