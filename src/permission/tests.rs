@@ -772,6 +772,29 @@ fn case_and_unicode_rules_follow_the_platform() {
         start(&cfg, &fs, &missing, &mut missing_approval).err(),
         Some(PermissionError::NotFound)
     );
+
+    let mut mac = SimFs::new(Platform::MacOs);
+    mac.add_file(&["Users", "ada", "Café", "Note.txt"], b"note");
+    let cfg = HostConfig::new(Platform::MacOs, &["Users", "ada"], &[]);
+    let request = PermissionRequest::from_declarations(
+        &cfg,
+        &sample_program(),
+        &[linux_declaration(Operation::Read, "Café")],
+    )
+    .unwrap();
+    let mut approval = ScriptedApproval::allow(&[]);
+    let mut session =
+        RunSession::start(&cfg, &mac, &sample_program(), &request, &mut approval).unwrap();
+    assert_eq!(
+        session.perform(&mut mac, &read("Café/Note.txt")).unwrap(),
+        Outcome::Read(b"note".to_vec())
+    );
+    assert_eq!(
+        session
+            .perform(&mut mac, &read("café/Note.txt"))
+            .unwrap_err(),
+        PermissionError::NotFound
+    );
 }
 
 #[test]
@@ -804,7 +827,7 @@ fn host_can_grant_an_explicit_external_root_but_script_cannot_widen_it() {
 }
 
 #[test]
-fn symlinks_are_denied_even_inside_the_grant() {
+fn symlinks_are_denied_even_when_the_target_is_inside_the_scope() {
     let cfg = config(Platform::Linux);
     let request = declarations(&[linux_declaration(Operation::Read, "Downloads")]);
     let mut approval = ScriptedApproval::allow(&[]);
@@ -828,6 +851,11 @@ fn symlinks_are_denied_even_inside_the_grant() {
         session.perform(&mut fs, &read("Downloads/alias.txt")),
         Err(PermissionError::UnsafeTarget(_))
     ));
+    assert_eq!(
+        fs.contents(&["Users", "ada", "Secrets", "key.txt"])
+            .as_deref(),
+        Some(&b"secret"[..])
+    );
 }
 
 #[test]
@@ -870,6 +898,41 @@ fn junction_and_device_or_unc_links_are_refused() {
 }
 
 #[test]
+fn mount_boundaries_and_hard_link_aliases_fail_closed() {
+    let cfg = config(Platform::Linux);
+    let request = declarations(&[linux_declaration(Operation::Read, "Downloads")]);
+    let mut approval = ScriptedApproval::allow(&[]);
+    let mut fs = sample_fs(Platform::Linux);
+    fs.add_mount(&["Users", "ada", "Downloads", "mounted"]);
+    let mut session = start(&cfg, &fs, &request, &mut approval).unwrap();
+    fs.add_file(
+        &["Users", "ada", "Downloads", "mounted", "sentinel.txt"],
+        b"mounted sentinel",
+    );
+    fs.add_file(
+        &["Users", "ada", "Secrets", "hard-link-sentinel.txt"],
+        b"hard-link sentinel",
+    );
+    assert!(fs.add_hard_link(
+        &["Users", "ada", "Downloads", "hard-link-alias.txt"],
+        &["Users", "ada", "Secrets", "hard-link-sentinel.txt"]
+    ));
+    assert!(matches!(
+        session.perform(&mut fs, &read("Downloads/mounted/sentinel.txt")),
+        Err(PermissionError::UnsafeTarget(_))
+    ));
+    assert!(matches!(
+        session.perform(&mut fs, &read("Downloads/hard-link-alias.txt")),
+        Err(PermissionError::UnsafeTarget(_))
+    ));
+    assert_eq!(
+        fs.contents(&["Users", "ada", "Secrets", "hard-link-sentinel.txt"])
+            .as_deref(),
+        Some(&b"hard-link sentinel"[..])
+    );
+}
+
+#[test]
 fn folder_swap_after_approval_is_refused_without_partial_move() {
     let cfg = config(Platform::Linux);
     let request = PermissionRequest::from_declarations(
@@ -908,6 +971,55 @@ fn folder_swap_after_approval_is_refused_without_partial_move() {
         fs.contents(&["Users", "ada", "Elsewhere", "a.txt"])
             .as_deref(),
         Some(&b"outside"[..])
+    );
+}
+
+#[test]
+fn approved_root_identity_change_after_check_is_refused() {
+    let cfg = config(Platform::Linux);
+    let request = declarations(&[linux_declaration(Operation::Read, "Downloads")]);
+    let mut approval = ScriptedApproval::allow(&[]);
+    let mut fs = sample_fs(Platform::Linux);
+    let mut session = start(&cfg, &fs, &request, &mut approval).unwrap();
+    fs.add_file(
+        &["Users", "ada", "Elsewhere", "sentinel.txt"],
+        b"outside sentinel",
+    );
+    let authorized = session.authorize(&fs, &read("Downloads/a.txt")).unwrap();
+    fs.replace_dir(&["Users", "ada", "Downloads"]);
+    fs.add_file(&["Users", "ada", "Downloads", "a.txt"], b"replacement root");
+    assert_eq!(
+        authorized.apply(&mut fs).unwrap_err(),
+        PermissionError::ChangedDuringApproval { line: 1 }
+    );
+    assert_eq!(
+        fs.contents(&["Users", "ada", "Elsewhere", "sentinel.txt"])
+            .as_deref(),
+        Some(&b"outside sentinel"[..])
+    );
+}
+
+#[test]
+fn hard_link_alias_added_after_authorization_is_refused() {
+    let cfg = config(Platform::Linux);
+    let request = declarations(&[linux_declaration(Operation::Read, "Downloads")]);
+    let mut approval = ScriptedApproval::allow(&[]);
+    let mut fs = sample_fs(Platform::Linux);
+    let mut session = start(&cfg, &fs, &request, &mut approval).unwrap();
+    let authorized = session.authorize(&fs, &read("Downloads/a.txt")).unwrap();
+    assert!(fs.add_hard_link(
+        &["Users", "ada", "Elsewhere", "alias.txt"],
+        &["Users", "ada", "Downloads", "a.txt"]
+    ));
+
+    assert_eq!(
+        authorized.apply(&mut fs).unwrap_err(),
+        PermissionError::ChangedDuringApproval { line: 1 }
+    );
+    assert_eq!(
+        fs.contents(&["Users", "ada", "Downloads", "a.txt"])
+            .as_deref(),
+        Some(&b"alpha"[..])
     );
 }
 
@@ -1010,6 +1122,11 @@ fn read_does_not_expose_missing_or_directory_paths() {
             .unwrap_err(),
         PermissionError::WrongKind
     );
+    fs.add_special(&["Users", "ada", "Downloads", "device"]);
+    assert!(matches!(
+        session.perform(&mut fs, &read("Downloads/device")),
+        Err(PermissionError::UnsafeTarget(_))
+    ));
 }
 
 #[test]
@@ -1219,12 +1336,12 @@ fn hard_link_aliases_fail_closed_and_outside_sentinel_is_unchanged() {
         b"outside sentinel",
     );
     fs.add_hard_link(
-        &["Users", "ada", "Secrets", "outside.txt"],
         &["Users", "ada", "Downloads", "leak.txt"],
+        &["Users", "ada", "Secrets", "outside.txt"],
     );
     fs.add_hard_link(
-        &["Users", "ada", "Downloads", "a.txt"],
         &["Users", "ada", "Downloads", "alias.txt"],
+        &["Users", "ada", "Downloads", "a.txt"],
     );
     let mut approval = ScriptedApproval::allow(&[]);
     let mut session = start(&cfg, &fs, &request, &mut approval).unwrap();
@@ -1234,15 +1351,15 @@ fn hard_link_aliases_fail_closed_and_outside_sentinel_is_unchanged() {
     );
     assert!(matches!(
         session.perform(&mut fs, &read("Downloads/leak.txt")),
-        Err(PermissionError::UncertainObject(_))
+        Err(PermissionError::UnsafeTarget(_))
     ));
     assert!(matches!(
         session.perform(&mut fs, &read("Downloads/alias.txt")),
-        Err(PermissionError::UncertainObject(_))
+        Err(PermissionError::UnsafeTarget(_))
     ));
     assert!(matches!(
         session.perform(&mut fs, &read("Downloads/a.txt")),
-        Err(PermissionError::UncertainObject(_))
+        Err(PermissionError::UnsafeTarget(_))
     ));
     assert_eq!(
         session.perform(&mut fs, &read("Downloads/b.txt")).unwrap(),

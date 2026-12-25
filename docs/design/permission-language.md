@@ -101,9 +101,9 @@ If safe recovery is not available, stop.
 
 | Case | Required outcome |
 | --- | --- |
-| Windows | Reject a different drive, UNC or device path, alternate data stream, or junction out of scope. A drive chosen as its own root needs its own grant. |
-| macOS | Reject a link to an unapproved volume. Respect the actual volume's case and Unicode rules when identifying the folder. |
-| Linux | Reject links and mount crossings outside the grant, including a directory swapped while a prompt is open. |
+| Windows | Reject drives, UNC/device paths, alternate data streams and every reparse point. A drive chosen as its own root needs its own grant. |
+| macOS | Reject symlinks and unapproved volume crossings. Respect the actual volume's case and Unicode rules when identifying the folder. |
+| Linux | Reject every symlink and mount crossing, including a directory swapped while a prompt is open. |
 | All platforms | Reject an undeclared action, a sibling such as `Reports-old` for a `Reports` grant, and a move with only one end approved. Check that no file changed. |
 | Refusal | Initial refusal runs nothing. A later refusal keeps completed work. A batch confirmation must not cross actions, roots, source/destination pairs or runs. |
 
@@ -114,9 +114,9 @@ Example messages for the future runner:
 - “Line 9: You declined to replace April.txt. The original is unchanged. Two earlier files were created.”
 - “Line 12: Deleting a file needs your confirmation. Run this program interactively.”
 
-## Adversarial acceptance plan (simulation and Windows native proof run; full real gate not yet run)
+## Adversarial acceptance plan (not yet run)
 
-See [the read-only capability proof](read-only-capability-proof.md) for the strengthened policy, the separate simulation and native Windows evidence, the platform gaps, and the go/no-go criteria. The public language still has no file commands. A future implementation PR must provide deterministic fixtures in disposable temporary roots, with a separate outside sentinel containing synthetic data. Exercise the same CLI entry point a person uses, including real trusted-prompt interaction or an injected test-only prompt boundary. Use synchronization barriers, not sleeps alone, to change objects while the prompt is open and immediately before the operation. Assert exit status, clear refusal, unchanged outside sentinel contents/identity and unchanged destination; check that no outside bytes were read or sent. Capture a passing ordinary in-root case for each enabled action so blanket refusal cannot pass the suite.
+A future implementation PR must provide deterministic fixtures in disposable temporary roots, with a separate outside sentinel containing synthetic data. Exercise the same CLI entry point a person uses, including real trusted-prompt interaction or an injected test-only prompt boundary. Use synchronization barriers, not sleeps alone, to change objects while the prompt is open and immediately before the operation. Assert exit status, clear refusal, unchanged outside sentinel contents/identity and unchanged destination; check that no outside bytes were read or sent. Capture a passing ordinary in-root case for each enabled action so blanket refusal cannot pass the suite.
 
 | Scenario | Required outcome | Platforms |
 | --- | --- | --- |
@@ -137,9 +137,9 @@ Use native runners on Windows, macOS and Linux. Do not treat unavailable privile
 
 ## Evaluate a capability library before implementing
 
-[cap-std](https://github.com/bytecodealliance/cap-std#capability-based-security) exposes directory-handle APIs rather than ambient paths and documents protection against escaping paths and symlinks. It is a useful candidate for the read-only stage, but not a sandbox for arbitrary Rust code. It does not replace ViLok's reviewed add-on policy, grant binding, hard-link restrictions, safe overwrite/move semantics or trusted prompts.
+[cap-std](https://github.com/bytecodealliance/cap-std#capability-based-security) exposes directory-handle APIs rather than ambient paths and documents protection against escaping paths and symlinks. The isolated [read-only capability proof](read-only-capability-proof.md) compares pinned `cap-std` 4.0.3 with Linux `openat2`; it found that cap-std follows an in-scope symlink, which fails ViLok's stricter policy. Neither candidate is approved for production. It does not replace ViLok's grant binding, hard-link restrictions or trusted prompts.
 
-Before choosing it, pin and review a version and its dependency tree, licensing and advisories. Test the proposed operations with real OS handles on the three target platforms, including the acceptance matrix; assess unsupported filesystems, error messages, added binary size and compatibility. Compare against a minimal native handle adapter. [The read-only capability proof](read-only-capability-proof.md) records the first comparison on Windows only: pinned cap-std 4.0.3 (safe proof, 16 crates) passed the run with junctions and barrier swaps; a minimal native Windows proof also passed with no crates but needed unsafe FFI. Linux and macOS native tests remain unverified. No dependency is added by this document and no protection is claimed until the tests exist and pass.
+Before choosing it, review a pinned version, dependency tree, licenses and advisories. Test the proposed operations with real OS handles on the three target platforms, including the acceptance matrix; assess unsupported filesystems, error messages, added binary size and compatibility. The current proof's advisory review is incomplete, and no protection is claimed until all platform tests exist and pass.
 
 ## Feedback incorporated
 

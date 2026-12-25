@@ -1,6 +1,6 @@
 # Threat model for running ViLok code
 
-This document explains what ViLok currently protects, what is still a proposal, and how the safety checks work. It is for beginner users and for maintainers. The [input size policy](../decisions.md#input-size-policy) and the [file access decision](../decisions.md#file-access) are already recorded by Sajid. The permission model here is a pure simulation and does **not** enable real file, website or shell commands. A separate read-only capability proof adds an isolated policy API and disposable-temp-root native checks on Windows; see [read-only capability proof](read-only-capability-proof.md).
+This document explains what ViLok currently protects, what is still a proposal, and how the safety checks work. It is for beginner users and for maintainers. The [input size policy](../decisions.md#input-size-policy) and the [file access decision](../decisions.md#file-access) are already recorded by Sajid. The permission model here is a pure simulation and does **not** enable real file, website or shell commands.
 
 ## In plain words
 
@@ -57,8 +57,7 @@ The next safety step is the permission model in `src/permission.rs`. It is teste
 | `engine::check_with_budgets` | Any Rust host caller's source | Length check before parsing |
 | `Program::run_with_budgets` | Answer reader and output writer | Bounded answers, cumulative total, limited output, step limit |
 | `web-ui/src/ingress.rs`, `web-ui/src/worker.rs` and legacy `src/wasm.rs` | Browser source and Input lines | Rust pre-checks host UTF-16 text for UTF-8 byte sizes before allocation; rejects oversized values at UI and worker; shared native budgets; 256 KiB output cap |
-| `src/permission.rs` (simulation only) | Declarations and script actions | Default deny, resolved-target scope checks, frozen program and root identity binding, link/mount/hard-link refusal, trusted approvals |
-| `src/permission/read_only.rs` (isolated proof only) | Read-only folder requests and read actions | Read-only surface, no broad grant or write verbs, one-run grants; not connected to the interpreter |
+| `src/permission.rs` (simulation only) | Declarations and script actions | Default deny, resolved-target scope checks, trusted approvals |
 
 ## Threat cases and enforcement
 
@@ -82,15 +81,13 @@ The next safety step is the permission model in `src/permission.rs`. It is teste
 | Check mode reads answers | Input box has text while pressing Check | Check ignores the answer box, never encodes it and never prompts |
 | Lexical path escape | `../Secrets/key.txt`, `/etc/passwd`, `C:/Windows`, `\\server\share`, `file:stream` | Rejected by the simulated path parser |
 | Sibling prefix mistake | Grant for `Reports` used for `Reports-old` | Scope check compares path components of the resolved target, never string prefixes |
-| Case or Unicode alias | Different case on Windows or macOS; decomposed `Café` | Resolved canonical components are compared with platform case rules; combining marks and direction controls are refused as uncertain Unicode |
-| Symlink or junction escape | Link inside `Downloads` pointing to another folder | Simulation follows links, checks the real target's components against the grant, refuses loops, dangling links, device or UNC targets |
+| Case or Unicode alias | Different case on Windows or macOS; decomposed `Café` | The simulation models Windows as case-folded and macOS/Linux as exact-case; combining marks and direction controls are refused. Real macOS volume semantics remain unverified. |
+| Symlink or junction escape | Link inside `Downloads` pointing to another folder, including a link to a file still inside the grant | Simulation rejects every symlink and junction without following it; the Linux proof uses `openat2` no-symlink resolution |
+| Mount or hard-link alias | A descendant crosses a mounted volume or names a multiply-linked file | Simulation refuses modeled mount points and hard-linked files; native Linux hard links with an outside sentinel are refused by link-count checks; native mount behavior is unverified |
 | Move only partly approved | Source approved, destination outside grant | A move grant must cover both resolved ends |
 | Move replaces a file | Move over an existing destination | Move alone is refused; it also needs Change and a risky-step confirmation; refusal keeps both files |
 | Create overwrites | Create at an existing name | Refused even with a Create grant; replacing uses Change and a prompt |
-| Directory swap while a prompt is open | Another process replaces the folder with a link | Authorization records resolved targets, folder identity and mount; apply re-resolves and refuses if anything changed |
-| Root or program changed during approval | Another process replaces the approved root, or edits the program while the prompt is open | The request binds frozen program bytes and host configuration; the run binds root object identity and mount before the prompt and rechecks after it |
-| Prompt cancelled or closed | The person closes the prompt, input ends, or nobody is there | Cancellation, ended input and unattended runs deny; script input cannot approve |
-| Mount crossing or hard-link alias | A mounted folder or a hard link points outside the grant | Mount crossings and multiply linked files are refused, including links created after approval; simulation and Windows native proof records are separate |
+| Directory swap while a prompt is open | Another process replaces the folder with a link | Authorization records resolved targets and node identities; apply re-resolves and refuses if anything changed |
 | Script input approves itself | Program prints “yes” or says it has permission | Approval is a separate trusted trait call; program input and declarations never call it |
 | Unattended run guesses | No person is there to approve | Unattended approval refuses the first screen and every risky step |
 | Approval reuse or widening | Second run, add-on or script asks for earlier grants | Grants and batch answers live only inside one run object; there is no global or saved store and no widening API |
@@ -102,12 +99,12 @@ The current module resolves **simulated** paths. No real file handle is opened. 
 
 | Platform | Required checks |
 | --- | --- |
-| Windows | Anchored handles under an approved root; reject other drives, UNC and device paths, alternate data streams, reserved names, trailing dots or spaces; recheck junctions; treat a new drive as its own explicit root |
-| macOS | Follow the actual volume and link targets; respect volume case and Unicode normalization; reject links or mounts to unapproved volumes; recheck after prompts |
-| Linux | Open with directory-relative handles where possible; reject links and mount crossings outside the grant; detect a directory renamed or replaced while a prompt is open |
+| Windows | Anchored handles under an approved root; reject other drives, UNC and device paths, alternate data streams, reserved names, trailing dots or spaces, and all reparse points; treat a new drive as its own explicit root |
+| macOS | Reject symlinks and mount crossings; respect volume case and Unicode normalization; recheck after prompts |
+| Linux | Use directory-relative handles; reject all symlinks and mount crossings; detect a directory renamed or replaced while a prompt is open |
 | All | Resolve actual targets not strings; allow only regular files for file reads and writes; stop on uncertainty instead of falling back; check no file changed on every refusal |
 
-The simulation tests prove the policy and refusal order first. The [read-only capability proof](read-only-capability-proof.md) records the first real OS handle evidence on Windows only, with cap-std 4.0.3 and a minimal native adapter. Linux and macOS native tests, trusted host prompts and a production adapter remain to be built. File, website, secret and shell commands remain disabled, and the public language is not sandboxed yet.
+The simulation tests prove policy decisions, not real containment. An isolated [read-only capability proof](read-only-capability-proof.md) demonstrates limited Linux `openat2` behavior but has no prompt or interpreter integration; Windows/macOS native behavior and Linux mount fixtures remain unverified. File, website, secret and shell commands remain disabled.
 
 ## Limits supported now and future work
 

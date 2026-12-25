@@ -16,7 +16,7 @@
 //! A script can request grants, but it cannot approve them, widen them, pass
 //! them to another run, or make an approval last beyond its run.
 
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 /// SHA-256 identity of frozen checked program bytes.
@@ -212,8 +212,8 @@ pub enum Platform {
 impl Platform {
     fn fold(self, component: &str) -> String {
         match self {
-            Self::Windows | Self::MacOs => component.to_lowercase(),
-            Self::Linux => component.to_string(),
+            Self::Windows => component.to_lowercase(),
+            Self::MacOs | Self::Linux => component.to_string(),
         }
     }
 
@@ -1412,13 +1412,10 @@ struct SimFile {
 enum NodeKind {
     Dir,
     File { object: u64 },
-    Link { target: LinkTarget },
-}
-
-#[derive(Clone, Debug)]
-enum LinkTarget {
-    Relative(Vec<String>),
-    Absolute(Vec<String>),
+    Symlink,
+    Junction,
+    Mount,
+    Special,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1502,17 +1499,15 @@ impl SimFs {
     }
 
     /// Adds a link. Relative targets resolve from the link's folder.
-    pub fn add_link(&mut self, from: &[&str], target: &[&str], absolute: bool) {
+    pub fn add_link(&mut self, from: &[&str], _target: &[&str], _absolute: bool) {
+        self.add_non_file_node(from, NodeKind::Symlink);
+    }
+
+    fn add_non_file_node(&mut self, from: &[&str], kind: NodeKind) {
         if from.len() > 1 {
             self.add_dir(&from[..from.len() - 1]);
         }
         let parts: Vec<String> = from.iter().map(|s| (*s).to_string()).collect();
-        let target_parts: Vec<String> = target.iter().map(|s| (*s).to_string()).collect();
-        let target = if absolute {
-            LinkTarget::Absolute(target_parts)
-        } else {
-            LinkTarget::Relative(target_parts)
-        };
         let id = self.next_id();
         let mount = self.parent_mount(&parts);
         self.nodes.insert(
@@ -1521,44 +1516,58 @@ impl SimFs {
                 path: parts,
                 id,
                 mount,
-                kind: NodeKind::Link { target },
+                kind,
             },
         );
     }
 
     /// Adds a Windows-style junction simulated as an absolute link.
-    pub fn add_junction(&mut self, from: &[&str], target: &[&str]) {
-        self.add_link(from, target, true);
+    pub fn add_junction(&mut self, from: &[&str], _target: &[&str]) {
+        self.add_non_file_node(from, NodeKind::Junction);
     }
 
-    /// Adds a hard link to an existing file. Both names share one file object.
-    pub fn add_hard_link(&mut self, existing: &[&str], new_path: &[&str]) {
-        let existing_parts: Vec<String> = existing.iter().map(|s| (*s).to_string()).collect();
-        let resolved = self.resolve(&existing_parts).expect("hard link source");
-        let object = match self.lookup(&resolved.canonical).map(|node| &node.kind) {
-            Some(NodeKind::File { object }) => *object,
-            _ => panic!("hard link source must be a regular file"),
-        };
-        if new_path.len() > 1 {
-            self.add_dir(&new_path[..new_path.len() - 1]);
+    /// Adds a mount point that must not be crossed by a scoped operation.
+    pub fn add_mount(&mut self, path: &[&str]) {
+        self.add_non_file_node(path, NodeKind::Mount);
+    }
+
+    /// Adds a non-regular filesystem object such as a device or FIFO.
+    pub fn add_special(&mut self, path: &[&str]) {
+        self.add_non_file_node(path, NodeKind::Special);
+    }
+
+    /// Adds a second name for an existing regular file.
+    pub fn add_hard_link(&mut self, path: &[&str], target: &[&str]) -> bool {
+        let alias: Vec<String> = path.iter().map(|part| (*part).to_string()).collect();
+        let alias_key = self.key(&alias);
+        if self.nodes.contains_key(&alias_key) {
+            return false;
         }
-        let parts: Vec<String> = new_path.iter().map(|s| (*s).to_string()).collect();
-        let key = self.key(&parts);
-        assert!(
-            !self.nodes.contains_key(&key),
-            "hard link destination exists"
-        );
+        let target_parts: Vec<String> = target.iter().map(|part| (*part).to_string()).collect();
+        let Ok(resolved) = self.resolve(&target_parts) else {
+            return false;
+        };
+        let Some(object) = self.lookup(&resolved.canonical).and_then(|node| match &node.kind {
+            NodeKind::File { object } => Some(*object),
+            _ => None,
+        }) else {
+            return false;
+        };
+        if path.len() > 1 {
+            self.add_dir(&path[..path.len() - 1]);
+        }
+        let mount = self.parent_mount(&alias);
         let id = self.next_id();
-        let mount = self.parent_mount(&parts);
         self.nodes.insert(
-            key,
+            alias_key,
             SimNode {
-                path: parts,
+                path: alias,
                 id,
                 mount,
                 kind: NodeKind::File { object },
             },
         );
+        true
     }
 
     /// Marks an existing directory and its descendants as another mount.
@@ -1607,6 +1616,11 @@ impl SimFs {
         let prefix = self.key(&parts);
         self.nodes.retain(|key, _| !key.starts_with(&prefix));
         self.add_dir(folder);
+    }
+
+    /// Simulates an external process replacing a directory with a new one.
+    pub fn replace_dir(&mut self, path: &[&str]) {
+        self.replace_with_plain_dir(path);
     }
 
     /// Reads a simulated file by exact path for assertions.
@@ -1695,27 +1709,13 @@ impl SimFs {
     fn resolve(&self, requested: &[String]) -> Result<Resolved, PermissionError> {
         let mut current: Vec<String> = Vec::new();
         let mut trail: Vec<TrailEntry> = Vec::new();
-        let mut queue: VecDeque<String> = requested.iter().cloned().collect();
-        let mut hops = 0usize;
-        let mut links = 0usize;
-        while let Some(component) = queue.pop_front() {
-            if component == "." {
-                continue;
-            }
-            if component == ".." {
-                if current.is_empty() {
-                    return Err(PermissionError::UnsafeTarget(
-                        "The link climbs above the top folder.",
-                    ));
-                }
-                current.pop();
-                trail.truncate(current.len());
-                continue;
-            }
+        for component in requested {
             let drive_root = self.platform == Platform::Windows
                 && current.is_empty()
-                && is_drive_part(&component);
+                && is_drive_part(component);
             if component.is_empty()
+                || component == "."
+                || component == ".."
                 || component.contains('/')
                 || component.contains('\\')
                 || (component.contains(':') && !drive_root)
@@ -1726,48 +1726,27 @@ impl SimFs {
                 ));
             }
             let mut candidate = current.clone();
-            candidate.push(component);
+            candidate.push(component.clone());
             let Some(node) = self.lookup(&candidate) else {
                 return Err(PermissionError::NotFound);
             };
             match &node.kind {
-                NodeKind::Link { target } => {
-                    hops += 1;
-                    links += 1;
-                    if hops > 8 {
-                        return Err(PermissionError::UnsafeTarget(
-                            "Too many links inside each other.",
-                        ));
-                    }
-                    match target {
-                        LinkTarget::Relative(parts) => {
-                            let mut next: VecDeque<String> = parts.iter().cloned().collect();
-                            next.extend(queue);
-                            queue = next;
-                        }
-                        LinkTarget::Absolute(parts) => {
-                            for part in parts {
-                                if part.is_empty()
-                                    || part == "."
-                                    || part == ".."
-                                    || part.contains(':')
-                                    || part.contains('\\')
-                                    || part.chars().any(char::is_control)
-                                {
-                                    return Err(PermissionError::UnsafeTarget(
-                                        "The link points to a device, network or alternate-stream path.",
-                                    ));
-                                }
-                            }
-                            current.clear();
-                            trail.clear();
-                            let mut next: VecDeque<String> = parts.iter().cloned().collect();
-                            next.extend(queue);
-                            queue = next;
-                        }
-                    }
+                NodeKind::Symlink | NodeKind::Junction => {
+                    return Err(PermissionError::UnsafeTarget(
+                        "Symbolic links and reparse points are not supported.",
+                    ));
                 }
-                _ => {
+                NodeKind::Mount => {
+                    return Err(PermissionError::UnsafeTarget(
+                        "Crossing a mounted filesystem is not supported.",
+                    ));
+                }
+                NodeKind::Special => {
+                    return Err(PermissionError::UnsafeTarget(
+                        "Only regular files and directories are supported.",
+                    ));
+                }
+                NodeKind::Dir | NodeKind::File { .. } => {
                     let canonical_part = node.path.last().cloned().unwrap_or_default();
                     let entry_node = node.id;
                     let entry_mount = node.mount;
@@ -1783,7 +1762,7 @@ impl SimFs {
         Ok(Resolved {
             canonical: current,
             trail,
-            links,
+            links: 0,
         })
     }
 
@@ -1820,16 +1799,11 @@ fn existing_file_snapshot(
     fs: &SimFs,
     resolved: Resolved,
 ) -> Result<TargetSnapshot, PermissionError> {
-    if resolved.links > 0 {
-        return Err(PermissionError::UnsafeTarget(
-            "Symbolic links, junctions and reparse points are rejected.",
-        ));
-    }
     match fs.lookup(&resolved.canonical).map(|node| &node.kind) {
         Some(NodeKind::File { object }) => {
             if fs.link_count(*object) > 1 {
-                return Err(PermissionError::UncertainObject(
-                    "The file has more than one hard link. Multiply linked files are refused in the first implementation.",
+                return Err(PermissionError::UnsafeTarget(
+                    "Files with hard-link aliases are not supported.",
                 ));
             }
             Ok(TargetSnapshot {
@@ -1873,14 +1847,7 @@ fn plan_absent_file(fs: &SimFs, requested: &[String]) -> Result<TargetSnapshot, 
 
 fn plan_destination(fs: &SimFs, requested: &[String]) -> Result<TargetSnapshot, PermissionError> {
     match fs.resolve(requested) {
-        Ok(resolved) => {
-            if resolved.links > 0 {
-                return Err(PermissionError::UnsafeTarget(
-                    "Symbolic links, junctions and reparse points are rejected.",
-                ));
-            }
-            existing_file_snapshot(fs, resolved)
-        }
+        Ok(resolved) => existing_file_snapshot(fs, resolved),
         Err(PermissionError::NotFound) => {
             let (parent_parts, name) = split_parent(requested)?;
             let parent = fs.resolve_dir(parent_parts)?;

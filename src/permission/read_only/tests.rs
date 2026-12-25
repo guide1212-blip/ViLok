@@ -545,12 +545,12 @@ fn hard_link_aliases_fail_closed_and_keep_outside_sentinel() {
     let request = ReadOnlyRequest::from_folders(&cfg, &program, &folders(&["Downloads"])).unwrap();
     let mut fs = sample_fs(Platform::Linux);
     fs.add_hard_link(
-        &["Users", "ada", "Secrets", "key.txt"],
         &["Users", "ada", "Downloads", "leak.txt"],
+        &["Users", "ada", "Secrets", "key.txt"],
     );
     fs.add_hard_link(
-        &["Users", "ada", "Downloads", "a.txt"],
         &["Users", "ada", "Downloads", "alias.txt"],
+        &["Users", "ada", "Downloads", "a.txt"],
     );
     let mut approval = ScriptedApproval::allow();
     let mut session = ReadOnlySession::start(&cfg, &fs, &program, &request, &mut approval).unwrap();
@@ -562,7 +562,7 @@ fn hard_link_aliases_fail_closed_and_keep_outside_sentinel() {
         assert!(
             matches!(
                 session.read(&mut fs, 1, bad),
-                Err(PermissionError::UncertainObject(_))
+                Err(PermissionError::UnsafeTarget(_))
             ),
             "accepted hard link {bad}"
         );
@@ -586,20 +586,20 @@ fn hard_link_created_after_approval_is_refused() {
     let mut approval = ScriptedApproval::allow();
     let mut session = ReadOnlySession::start(&cfg, &fs, &program, &request, &mut approval).unwrap();
     fs.add_hard_link(
-        &["Users", "ada", "Secrets", "key.txt"],
         &["Users", "ada", "Downloads", "late.txt"],
+        &["Users", "ada", "Secrets", "key.txt"],
     );
     fs.add_hard_link(
-        &["Users", "ada", "Downloads", "a.txt"],
         &["Users", "ada", "Downloads", "late2.txt"],
+        &["Users", "ada", "Downloads", "a.txt"],
     );
     assert!(matches!(
         session.read(&mut fs, 1, "Downloads/late.txt"),
-        Err(PermissionError::UncertainObject(_))
+        Err(PermissionError::UnsafeTarget(_))
     ));
     assert!(matches!(
         session.read(&mut fs, 2, "Downloads/a.txt"),
-        Err(PermissionError::UncertainObject(_))
+        Err(PermissionError::UnsafeTarget(_))
     ));
     assert_eq!(
         session.read(&mut fs, 3, "Downloads/b.txt").unwrap(),

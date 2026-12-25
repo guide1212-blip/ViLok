@@ -16,6 +16,9 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
+      - run: cargo fmt --manifest-path proofs/read-only-capability/Cargo.toml --check
+      - run: cargo clippy --manifest-path proofs/read-only-capability/Cargo.toml --all-targets --locked -- -D warnings
+      - run: cargo test --manifest-path proofs/read-only-capability/Cargo.toml --locked
       - run: cargo build --locked --release
       - run: rustup target add wasm32-unknown-unknown
       - run: cargo fmt --manifest-path web-ui/Cargo.toml --check
