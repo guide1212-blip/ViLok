@@ -28,6 +28,8 @@ Find the right guide for what you are doing.
 - [Approved 0.3 build plan](design/build-0.3.md) — planned grammar and implementation order.
 - [Contributor guide](../CONTRIBUTING.md) — local setup, checks, and pull request workflow.
 - [Release checklist](release-checklist.md) — metrics, security review, packaging, and release notes template.
+- [Security testing](security-testing.md) — budgets, permission policy tests, measured performance and limitations.
+- [Threat model](design/threat-model.md) — what is protected now, trust boundaries and path safety rules.
 - [AI contributor rules](../AGENTS.md) — shared workflow for coding assistants.
 
 ## Editor users

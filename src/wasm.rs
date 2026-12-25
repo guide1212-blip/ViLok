@@ -2,11 +2,18 @@ use std::cell::RefCell;
 use std::io::{self, Cursor, Write};
 use std::slice;
 
+use crate::budget::{self, Budgets};
 use crate::engine;
 
 /// Browser-side cap to prevent excessive output from overwhelming the UI.
 /// This is a playground safeguard and does not change ViLok language limits.
 const MAX_OUTPUT_BYTES: usize = 256 * 1024;
+/// Largest single buffer `vilok_alloc` will reserve for the worker.
+const MAX_ALLOC_BYTES: usize = {
+    let source = budget::DEFAULT_SOURCE_BYTES;
+    let total = budget::DEFAULT_TOTAL_INPUT_BYTES;
+    if source > total { source } else { total }
+};
 
 thread_local! {
     static OUTPUT_BUF: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
@@ -45,17 +52,16 @@ impl Write for CappedWriter {
     }
 }
 
-fn read_utf8(ptr: *const u8, len: usize) -> Result<String, String> {
+fn read_bytes<'a>(ptr: *const u8, len: usize) -> Result<&'a [u8], String> {
     if len == 0 {
-        return Ok(String::new());
+        return Ok(&[]);
     }
     if ptr.is_null() {
         return Err("Internal playground error: null input buffer.".into());
     }
-    let bytes = unsafe { slice::from_raw_parts(ptr, len) };
-    std::str::from_utf8(bytes)
-        .map(str::to_owned)
-        .map_err(|_| "Could not read input as UTF-8 text.".into())
+    // The worker keeps the allocated buffer alive for the whole call and
+    // nothing in the engine allocates through `vilok_alloc`.
+    Ok(unsafe { slice::from_raw_parts(ptr, len) })
 }
 
 fn set_buffers(output: Vec<u8>, message: String) {
@@ -65,6 +71,9 @@ fn set_buffers(output: Vec<u8>, message: String) {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn vilok_alloc(len: usize) -> *mut u8 {
+    if len > MAX_ALLOC_BYTES {
+        return std::ptr::null_mut();
+    }
     let mut buf = Vec::<u8>::with_capacity(len);
     let ptr = buf.as_mut_ptr();
     std::mem::forget(buf);
@@ -80,6 +89,21 @@ pub unsafe extern "C" fn vilok_dealloc(ptr: *mut u8, len: usize) {
             drop(Vec::from_raw_parts(ptr, 0, len));
         }
     }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn vilok_source_limit() -> usize {
+    Budgets::default().source_bytes
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn vilok_answer_limit() -> usize {
+    Budgets::default().answer_bytes
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn vilok_total_input_limit() -> usize {
+    Budgets::default().total_input_bytes
 }
 
 #[unsafe(no_mangle)]
@@ -102,18 +126,37 @@ pub extern "C" fn vilok_message_len() -> usize {
     MESSAGE_BUF.with(|b| b.borrow().len())
 }
 
-/// Validates a ViLok program without executing any steps.
+/// Validates a ViLok program without executing any steps or reading answers.
 /// Returns `0` on success, `1` on error.
 #[unsafe(no_mangle)]
 pub extern "C" fn vilok_check(src_ptr: *const u8, src_len: usize) -> i32 {
-    let source = match read_utf8(src_ptr, src_len) {
-        Ok(s) => s,
+    let budgets = Budgets::default();
+    if src_len > budgets.source_bytes {
+        set_buffers(
+            Vec::new(),
+            budget::validate_source_len(src_len, &budgets).unwrap_err(),
+        );
+        return 1;
+    }
+    let bytes = match read_bytes(src_ptr, src_len) {
+        Ok(bytes) => bytes,
         Err(msg) => {
             set_buffers(Vec::new(), msg);
             return 1;
         }
     };
-    match engine::check(&source) {
+    let source = match std::str::from_utf8(bytes) {
+        Ok(source) => source,
+        Err(_) => {
+            set_buffers(
+                Vec::new(),
+                "This program is not valid UTF-8 text. Save it as UTF-8 and try again. No steps ran."
+                    .into(),
+            );
+            return 1;
+        }
+    };
+    match engine::check_with_budgets(source, &budgets) {
         Ok(_) => {
             set_buffers(Vec::new(), "Check passed. No steps ran.".into());
             0
@@ -134,22 +177,51 @@ pub extern "C" fn vilok_run(
     in_ptr: *const u8,
     in_len: usize,
 ) -> i32 {
-    let source = match read_utf8(src_ptr, src_len) {
-        Ok(s) => s,
+    let budgets = Budgets::default();
+    if src_len > budgets.source_bytes {
+        set_buffers(
+            Vec::new(),
+            budget::validate_source_len(src_len, &budgets).unwrap_err(),
+        );
+        return 1;
+    }
+    let src_bytes = match read_bytes(src_ptr, src_len) {
+        Ok(bytes) => bytes,
         Err(msg) => {
             set_buffers(Vec::new(), msg);
             return 1;
         }
     };
-    let input = match read_utf8(in_ptr, in_len) {
-        Ok(s) => s,
+    let source = match std::str::from_utf8(src_bytes) {
+        Ok(source) => source,
+        Err(_) => {
+            set_buffers(
+                Vec::new(),
+                "This program is not valid UTF-8 text. Save it as UTF-8 and try again. No steps ran."
+                    .into(),
+            );
+            return 1;
+        }
+    };
+    let program = match engine::check_with_budgets(source, &budgets) {
+        Ok(program) => program,
         Err(msg) => {
             set_buffers(Vec::new(), msg);
             return 1;
         }
     };
-    let program = match engine::check(&source) {
-        Ok(p) => p,
+    if in_len > budgets.total_input_bytes {
+        set_buffers(
+            Vec::new(),
+            format!(
+                "Answers are larger than {} in total. Use fewer or shorter answers.",
+                budget::format_bytes(budgets.total_input_bytes)
+            ),
+        );
+        return 1;
+    }
+    let input = match read_bytes(in_ptr, in_len) {
+        Ok(bytes) => bytes,
         Err(msg) => {
             set_buffers(Vec::new(), msg);
             return 1;
@@ -159,8 +231,9 @@ pub extern "C" fn vilok_run(
         buf: Vec::new(),
         truncated: false,
     };
-    let mut reader = Cursor::new(input.into_bytes());
-    match program.run(&mut reader, &mut writer) {
+    // Borrow the answer bytes in WebAssembly memory directly; no second copy.
+    let mut reader = Cursor::new(input);
+    match program.run_with_budgets(&mut reader, &mut writer, &budgets) {
         Ok(()) => {
             set_buffers(writer.buf, String::new());
             0

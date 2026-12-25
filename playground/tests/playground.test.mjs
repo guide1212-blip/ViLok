@@ -155,4 +155,68 @@ assert.equal(crlf.ok, true);
 assert.equal(crlf.output.trim(), "15");
 console.log("CRLF line endings verified.");
 
+// 14. Host budget exports match the Rust test profile
+assert.equal(exports.vilok_source_limit(), 1048576);
+assert.equal(exports.vilok_answer_limit(), 65536);
+assert.equal(exports.vilok_total_input_limit(), 1048576);
+
+// 15. Oversized source length is rejected before any allocation or read
+const tooBig = exports.vilok_source_limit() + 1;
+assert.equal(exports.vilok_alloc(tooBig), 0, "oversized allocation must be refused");
+assert.equal(exports.vilok_check(0, tooBig), 1);
+const tooBigMsgLen = exports.vilok_message_len();
+const tooBigMsg = decoder.decode(new Uint8Array(exports.memory.buffer, exports.vilok_message_ptr(), tooBigMsgLen));
+assert.match(tooBigMsg, /larger than 1 MiB/);
+assert.match(tooBigMsg, /No steps ran/);
+console.log("Oversized source pre-check verified.");
+
+// 16. Invalid UTF-8 within budget is rejected clearly
+const badUtf8 = new Uint8Array([0xff, 0x0a]);
+const badPtr = exports.vilok_alloc(badUtf8.length);
+assert.notEqual(badPtr, 0);
+new Uint8Array(exports.memory.buffer, badPtr, badUtf8.length).set(badUtf8);
+assert.equal(exports.vilok_check(badPtr, badUtf8.length), 1);
+exports.vilok_dealloc(badPtr, badUtf8.length);
+const badUtf8Msg = decoder.decode(new Uint8Array(exports.memory.buffer, exports.vilok_message_ptr(), exports.vilok_message_len()));
+assert.match(badUtf8Msg, /not valid UTF-8/);
+console.log("Invalid UTF-8 source diagnostic verified.");
+
+// 17. Oversized answer fails without truncation or later steps
+const longAnswer = "a".repeat(70000) + "\n";
+const overAnswer = runWasm("run", 'ask for text as name\nshow "after"', longAnswer);
+assert.equal(overAnswer.ok, false);
+assert.match(overAnswer.message, /Line 1: This answer is longer than 64 KiB\./);
+assert.equal(overAnswer.output, "name: ");
+assert.doesNotMatch(overAnswer.output, /after/);
+console.log("Oversized answer rejection verified.");
+
+// 18. Exact answer content with CRLF is accepted (UTF-8 bytes, not characters)
+const exactAnswer = "é".repeat(32768) + "\r\n";
+const exactRun = runWasm("run", 'ask for text as name\nshow "ok"', exactAnswer);
+assert.equal(exactRun.ok, true, exactRun.message);
+assert.match(exactRun.output, /ok/);
+console.log("Exact UTF-8 answer boundary verified.");
+
+// 19. Check mode ignores answers
+const checkIgnored = runWasm("check", 'show "ok"', "unused answer\nmore\n");
+assert.equal(checkIgnored.ok, true);
+console.log("Check mode ignores answers verified.");
+
+// 20. Preloaded batch over the total is refused before any step runs
+const validSrc = encoder.encode('show "ok"');
+const validPtr = exports.vilok_alloc(validSrc.length);
+new Uint8Array(exports.memory.buffer, validPtr, validSrc.length).set(validSrc);
+assert.equal(exports.vilok_run(validPtr, validSrc.length, 0, exports.vilok_total_input_limit() + 1), 1);
+exports.vilok_dealloc(validPtr, validSrc.length);
+const totalMsg = decoder.decode(new Uint8Array(exports.memory.buffer, exports.vilok_message_ptr(), exports.vilok_message_len()));
+assert.match(totalMsg, /Answers are larger than 1 MiB in total/);
+assert.equal(exports.vilok_output_len(), 0);
+console.log("Oversized preloaded batch rejection verified.");
+
+// 21. Recovery after budget errors
+const recovered = runWasm("run", 'show "clean"');
+assert.equal(recovered.ok, true);
+assert.equal(recovered.output.trim(), "clean");
+console.log("Recovery after budget errors verified.");
+
 console.log("All playground tests passed.");

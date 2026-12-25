@@ -29,6 +29,7 @@ For an existing checkout, check `git status -sb` first. Begin new work from up-t
 | src/engine/tests.rs and tests/cli.rs | Engine and terminal tests |
 | examples and docs/guide.md | Programs beginners can run |
 | src/lib.rs and src/wasm.rs | Shared engine and WebAssembly entry points |
+| src/budget.rs and src/permission.rs | Host budgets, bounded reading and the simulated permission policy |
 | playground/ and website/ | Browser editor, worker, lessons and static portal |
 | editors/vscode/ and scripts/ | Editor support and packaging tools |
 
