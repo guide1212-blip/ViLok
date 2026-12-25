@@ -25,8 +25,13 @@ const REQUIRED_ARTIFACTS: &[&str] = &[
     "assets/favicon.svg",
     "assets/og-card.svg",
     "assets/styles.css",
-    "assets/site.js",
-    "playground-app/vilok.wasm",
+    "assets/ui-page.js",
+    "assets/vilok_ui.js",
+    "assets/vilok_ui_bg.wasm",
+    "playground-app/src/ui-page.js",
+    "playground-app/src/ui-worker.js",
+    "playground-app/src/vilok_ui.js",
+    "playground-app/src/vilok_ui_bg.wasm",
 ];
 
 #[derive(Debug)]
@@ -191,17 +196,17 @@ pub fn verify_playground_dist(dist_dir: &Path) -> Result<u64, String> {
     for relative in [
         "index.html",
         "src/styles.css",
-        "src/wasm.js",
-        "src/worker.js",
-        "src/app.js",
-        "vilok.wasm",
+        "src/ui-page.js",
+        "src/ui-worker.js",
+        "src/vilok_ui.js",
+        "src/vilok_ui_bg.wasm",
     ] {
         let path = dist_dir.join(relative);
         if !path.is_file() {
             return Err(format!("Missing playground artifact: {relative}"));
         }
     }
-    fs::metadata(dist_dir.join("vilok.wasm"))
+    fs::metadata(dist_dir.join("src/vilok_ui_bg.wasm"))
         .map(|meta| meta.len())
-        .map_err(|err| format!("Could not read vilok.wasm metadata: {err}"))
+        .map_err(|err| format!("Could not read UI WebAssembly metadata: {err}"))
 }

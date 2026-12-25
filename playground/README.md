@@ -4,10 +4,10 @@ A lightweight, static, browser-based playground powered by the **real ViLok Rust
 
 ## Architecture
 
-- **Rust owns the logic:** `src/lib.rs` exports the existing engine and a minimal `#[cfg(target_arch = "wasm32")]` C-ABI wrapper (`src/wasm.rs`) with zero new Rust dependencies. Lessons, examples, AI prompt text, tokenization and auto-indent rules live in `src/web/content.rs`, `src/web/highlight.rs` and `src/web/play.rs`, and are exported through the same WASM module.
-- **Minimal browser glue:** `src/wasm.js` loads WASM and passes UTF-8 strings; `src/app.js` and `src/worker.js` only handle DOM events, the Web Worker and WASM calls. No separate JavaScript interpreter, highlighter or content data.
-- **Isolated execution:** Programs run inside a Web Worker (`src/worker.js`) so clicking **Stop** terminates the worker immediately and keeps the UI responsive.
-- **Zero runtime dependencies:** Vanilla ES modules, CSS custom properties, and safe `textContent` rendering (no `eval`, no `innerHTML` for user output, no CDN requests, no telemetry).
+- **Rust owns both interpreter and UI:** The dependency-free ViLok engine, content, highlighting and indentation logic remain in the root crate. The separate `web-ui` crate uses pinned `wasm-bindgen`, `web-sys` and `js-sys` browser bindings.
+- **Isolated execution:** Rust's `web-ui/src/worker.rs` runs programs in a dedicated Web Worker; Stop terminates that worker and starts a fresh one. Request IDs prevent stale results from overwriting a later run.
+- **Generated browser bridge:** No JavaScript application source is tracked. The build emits bindings and two small module initialization bootstraps; browsers still need these generated JavaScript files to instantiate WebAssembly and use browser APIs. No Node/npm/CDN/telemetry.
+- **Safe rendering:** Rust DOM APIs insert program output and tokens as text, never executable HTML.
 - **Transparent input model:** Because browser workers cannot block synchronously on live terminal stdin without `SharedArrayBuffer`/COOP/COEP headers, `ask` reads from the **Input lines** box upfront.
 
 ## Build & Run Locally
@@ -15,10 +15,11 @@ A lightweight, static, browser-based playground powered by the **real ViLok Rust
 Requires Rust with the `wasm32-unknown-unknown` target. No Node.js is needed.
 
 ```sh
-# 1. Build the WebAssembly interpreter
-cargo rustc --lib --crate-type cdylib --target wasm32-unknown-unknown --release --locked
+# 1. Install the matching build tools once
+rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version 0.2.131 --locked
 
-# 2. Assemble playground/dist/
+# 2. Compile Rust UI and assemble playground/dist/
 cargo run --bin vilok-web -- playground-build
 
 # 3. Verify the assembled artifacts

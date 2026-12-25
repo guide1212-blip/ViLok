@@ -258,7 +258,7 @@ fn layout(title: &str, description: &str, current_path: &str, body: &str) -> Str
       </div>
     </div>
   </footer>
-  <script src="/assets/site.js" defer></script>
+  <script type="module" src="/assets/ui-page.js"></script>
 </body>
 </html>"##
     )
@@ -471,9 +471,9 @@ fn build_examples_page() -> String {
 
 fn build_playground_page(has_wasm: bool) -> String {
     let inner = if has_wasm {
-        "<div class=\"playground-frame-wrap\"><iframe class=\"playground-frame\" data-src=\"/playground-app/index.html\" src=\"about:blank\" title=\"Interactive ViLok Playground\"></iframe><noscript><p>JavaScript is needed for the embedded playground. <a href=\"/playground-app/index.html\">Open standalone playground</a>.</p></noscript></div>".to_string()
+        "<div class=\"playground-frame-wrap\"><iframe class=\"playground-frame\" data-src=\"/playground-app/index.html\" src=\"about:blank\" title=\"Interactive ViLok Playground\"></iframe><noscript><p>WebAssembly and its browser bindings are needed for the embedded playground. <a href=\"/playground-app/index.html\">Open standalone playground</a>.</p></noscript></div>".to_string()
     } else {
-        "<div class=\"callout\">The WebAssembly build (<code>vilok.wasm</code>) was not present when this site was generated. Build it with <code>cargo rustc --lib --crate-type cdylib --target wasm32-unknown-unknown --release --locked</code> and rerun <code>cargo run --bin vilok-web -- website-build</code>.</div>".to_string()
+        "<div class=\"callout\">The Rust browser UI was not included in this static build. Install the pinned wasm-bindgen CLI and run <code>cargo run --bin vilok-web -- website-build</code>.</div>".to_string()
     };
     let body = format!(
         r#"<section class="page-hero"><div class="container">
@@ -754,8 +754,18 @@ fn write_page(dist_dir: &Path, rel_route: &str, html: &str) -> Result<(), String
     };
     fs::create_dir_all(&dir).map_err(|err| format!("Could not create {}: {err}", dir.display()))?;
     let destination = dir.join("index.html");
-    fs::write(&destination, html)
-        .map_err(|err| format!("Could not write {}: {err}", destination.display()))
+    fs::write(
+        &destination,
+        if dist_dir.join("assets/ui-page.js").is_file() {
+            html.to_owned()
+        } else {
+            html.replace(
+                r#"<script type="module" src="/assets/ui-page.js"></script>"#,
+                "",
+            )
+        },
+    )
+    .map_err(|err| format!("Could not write {}: {err}", destination.display()))
 }
 
 fn build_docs_portal(
@@ -911,28 +921,33 @@ fn copy_file(from: &Path, to: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Copy the reproducibly generated binding module, WebAssembly and bootstraps.
+fn copy_ui_bundle(ui: &Path, dest: &Path, worker: bool) -> Result<(), String> {
+    for file in ["vilok_ui.js", "vilok_ui_bg.wasm", "ui-page.js"] {
+        copy_file(&ui.join(file), &dest.join(file))?;
+    }
+    if worker {
+        copy_file(&ui.join("ui-worker.js"), &dest.join("ui-worker.js"))?;
+    }
+    Ok(())
+}
+
 fn build_playground_bundle(
     root: &Path,
     dist_dir: &Path,
     wasm: Option<&Path>,
 ) -> Result<bool, String> {
-    let Some(wasm_path) = wasm else {
+    let Some(ui) = wasm else {
         return Ok(false);
     };
     let pg_src = root.join("playground");
     let pg_dest = dist_dir.join("playground-app");
     fs::create_dir_all(pg_dest.join("src"))
         .map_err(|err| format!("Could not create {}: {err}", pg_dest.display()))?;
-    for relative in [
-        "index.html",
-        "src/styles.css",
-        "src/wasm.js",
-        "src/worker.js",
-        "src/app.js",
-    ] {
+    for relative in ["index.html", "src/styles.css"] {
         copy_file(&pg_src.join(relative), &pg_dest.join(relative))?;
     }
-    copy_file(wasm_path, &pg_dest.join("vilok.wasm"))?;
+    copy_ui_bundle(ui, &pg_dest.join("src"), true)?;
     Ok(true)
 }
 
@@ -1006,10 +1021,9 @@ pub fn build_site(root: &Path, dist_dir: &Path, wasm: Option<&Path>) -> Result<B
         &root.join("website").join("src").join("styles.css"),
         &assets_dest.join("styles.css"),
     )?;
-    copy_file(
-        &root.join("website").join("src").join("site.js"),
-        &assets_dest.join("site.js"),
-    )?;
+    if let Some(ui) = wasm {
+        copy_ui_bundle(ui, &assets_dest, false)?;
+    }
 
     let has_wasm = build_playground_bundle(root, dist_dir, wasm)?;
     let mut search_index = vec![
@@ -1098,8 +1112,18 @@ pub fn build_site(root: &Path, dist_dir: &Path, wasm: Option<&Path>) -> Result<B
         "/404",
         "<section class=\"page-hero\"><div class=\"container\"><h1>Page not found</h1><p>Try returning to the <a href=\"/\">homepage</a>, browsing <a href=\"/docs/\">docs</a>, or opening the <a href=\"/playground/\">Playground</a>.</p></div></section>",
     );
-    fs::write(dist_dir.join("404.html"), not_found)
-        .map_err(|err| format!("Could not write 404.html: {err}"))?;
+    fs::write(
+        dist_dir.join("404.html"),
+        if dist_dir.join("assets/ui-page.js").is_file() {
+            not_found
+        } else {
+            not_found.replace(
+                r#"<script type="module" src="/assets/ui-page.js"></script>"#,
+                "",
+            )
+        },
+    )
+    .map_err(|err| format!("Could not write 404.html: {err}"))?;
     fs::write(
         dist_dir.join("search-index.json"),
         render_search_index(&search_index),
@@ -1166,18 +1190,12 @@ pub fn build_playground(
     let src = root.join("playground");
     fs::create_dir_all(dist_dir.join("src"))
         .map_err(|err| format!("Could not create {}: {err}", dist_dir.display()))?;
-    for relative in [
-        "index.html",
-        "src/styles.css",
-        "src/wasm.js",
-        "src/worker.js",
-        "src/app.js",
-    ] {
+    for relative in ["index.html", "src/styles.css"] {
         copy_file(&src.join(relative), &dist_dir.join(relative))?;
     }
-    copy_file(wasm, &dist_dir.join("vilok.wasm"))?;
-    let wasm_bytes = fs::metadata(dist_dir.join("vilok.wasm"))
-        .map_err(|err| format!("Could not read vilok.wasm metadata: {err}"))?
+    copy_ui_bundle(wasm, &dist_dir.join("src"), true)?;
+    let wasm_bytes = fs::metadata(dist_dir.join("src/vilok_ui_bg.wasm"))
+        .map_err(|err| format!("Could not read UI WebAssembly metadata: {err}"))?
         .len();
     Ok(PlaygroundBuildStats {
         total_bytes: total_bytes(dist_dir)?,

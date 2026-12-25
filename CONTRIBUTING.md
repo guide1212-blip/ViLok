@@ -30,7 +30,8 @@ For an existing checkout, check `git status -sb` first. Begin new work from up-t
 | examples and docs/guide.md | Programs beginners can run |
 | src/lib.rs, src/wasm.rs and src/web/ | Shared engine, WebAssembly entry points, playground content/highlighter, markdown renderer, website builder and local servers |
 | src/bin/vilok-web.rs | Build, test and preview commands for playground and website |
-| playground/ and website/ | Browser editor/worker, styles, assets and static site shell |
+| web-ui/ | Browser editor, site interactions and worker, compiled from Rust using pinned browser bindings |
+| playground/ and website/ | Styles, assets and static site shell; generated JS/WASM is not tracked |
 | editors/vscode/ and scripts/ | Editor support and packaging tools |
 
 ## Check and share
@@ -47,17 +48,20 @@ Run your changed example and include the result. Commit only related files. Push
 
 ## Browser checks
 
-For shared engine, playground or website changes, run these commands from the repository root with the Rust `wasm32-unknown-unknown` target available. No Node.js or package manager is needed. The website includes content from Markdown, including the state and decision pages.
+For shared engine, playground or website changes, run these commands from the repository root with the Rust `wasm32-unknown-unknown` target available. No Node.js or npm is needed. The separate browser crate pins its own dependencies; the matching wasm-bindgen CLI is required. Set `WASM_BINDGEN` to the path of an official verified matching prebuilt CLI if it is not on PATH. The website includes content from Markdown, including the state and decision pages.
 
 ```sh
-cargo rustc --lib --crate-type cdylib --target wasm32-unknown-unknown --release --locked
+rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version 0.2.131 --locked
+cargo fmt --manifest-path web-ui/Cargo.toml --check
+cargo clippy --manifest-path web-ui/Cargo.toml --target wasm32-unknown-unknown --locked -- -D warnings
 cargo run --bin vilok-web -- playground-build
 cargo test --locked
 cargo run --bin vilok-web -- website-build
 cargo run --bin vilok-web -- website-test
 ```
 
-For interactive changes, use `cargo run --bin vilok-web -- website-serve` to open a local preview at [localhost](http://127.0.0.1:4174/) (or `playground-serve` for port 4173; set `PORT` to change it). Try the affected flow in a browser. For example, load the quiz, supply `15` in **Input lines**, check it without running and then run it. Report the browser and what you saw separately from automated results. Keep generated output out of Git.
+For interactive changes, use `cargo run --bin vilok-web -- website-serve` to open a local preview at [localhost](http://127.0.0.1:4174/) (or `playground-serve` for port 4173; set `PORT` to change it). Try the affected flow in a browser. For example, load the quiz, supply `15` in **Input lines**, check it without running and then run it. For an optional repeatable Chrome smoke test, install Python Playwright and run `python scripts/check-browser.py` after the website build. It uses a separate browser profile, a loopback preview, synthetic input and no external requests. Report the browser and what you saw separately from automated results. Keep generated output out of Git.
 
 ## Hand off without losing progress
 

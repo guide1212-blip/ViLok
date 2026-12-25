@@ -1,12 +1,12 @@
 # ViLok Official Website & Developer Portal
 
-A lightweight, static, zero-dependency developer portal built directly from the ViLok repository (`docs/*.md` and `playground/`).
+A lightweight, static Rust developer portal built directly from the ViLok repository (`docs/*.md` and `playground/`).
 
 ## Architecture
 
-- **Zero external crates, npm dependencies, or analytics/tracking.**
+- **Dependency-free native engine and website builder; pinned browser-only Rust bindings, no npm dependencies, analytics or tracking.**
 - `src/web/site.rs` generates static HTML for all routes, renders repository markdown through `src/web/markdown.rs`, builds a local `search-index.json`, `sitemap.xml`, `robots.txt`, and `404.html`, and bundles the real Rust/WASM playground under `/playground-app/` (WASM is **only** loaded on `/playground/`).
-- `src/web/verify.rs` checks generated artifacts, internal links, trackers, WASM isolation, the search index and Playground deep-links.
+- `src/web/verify.rs` checks generated artifacts, internal links, trackers, interpreter isolation, the search index and Playground deep-links.
 - `src/web/server.rs` and `src/bin/vilok-web.rs` provide the build, test and local preview commands. The browser only needs `website/src/site.js` for DOM enhancements.
 - Original provisional SVG brand assets live under `website/assets/` (`logo.svg`, `logo-mono.svg`, `wordmark.svg`, `favicon.svg`, `og-card.svg`).
 
@@ -27,13 +27,14 @@ A lightweight, static, zero-dependency developer portal built directly from the 
 ## Build, Test, and Preview Locally
 
 ```sh
-# 1. Build the WebAssembly interpreter (needed for /playground/)
-cargo rustc --lib --crate-type cdylib --target wasm32-unknown-unknown --release --locked
+# 1. Install matching build tools once
+rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version 0.2.131 --locked
 
-# 2. Generate website/dist/
+# 2. Compile Rust UI and generate website/dist/
 cargo run --bin vilok-web -- website-build
 
-# 3. Run automated QA tests (artifacts, internal links, tracker check, WASM isolation)
+# 3. Run automated QA tests (artifacts, internal links, tracker check, interpreter isolation)
 cargo run --bin vilok-web -- website-test
 
 # 4. Preview locally at http://127.0.0.1:4174
