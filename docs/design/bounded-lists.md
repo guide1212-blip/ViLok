@@ -217,19 +217,49 @@ list, one item per line when shown inside `for each`.
 
 ## Verification
 
-Run from the repository root, on `work/bounded-lists-core`:
+Checks to run from the repository root on `work/bounded-lists-core`:
 
-| Check | Command | Expected |
-| --- | --- | --- |
-| Format | `cargo fmt --check` | no diff |
-| Clippy, all targets | `cargo clippy --all-targets --locked -- -D warnings` | clean |
-| Library tests | `cargo test --locked` | the module's 26 tests plus every existing test pass |
-| Release build | `cargo build --locked --release` | clean |
-| Web target | `cargo build --locked --target wasm32-unknown-unknown --manifest-path web-ui/Cargo.toml --release` | clean |
-| Frozen CLI acceptance | `python docs/benchmarks/vilok-0.3-patch-evaluation/acceptance.py` | 72/72, because the module is not wired to the engine |
-| Layout measurements | `cargo test --release --locked -- --ignored --nocapture list` | prints the recorded sizes |
+| Check | Command |
+| --- | --- |
+| Format | `cargo fmt --check` |
+| Lint, all targets | `cargo clippy --locked --all-targets -- -D warnings` |
+| Test | `cargo test --locked` |
+| Release build | `cargo build --locked --release` |
+| Web crate | `cargo fmt --manifest-path web-ui/Cargo.toml --check`, `cargo clippy --manifest-path web-ui/Cargo.toml --target wasm32-unknown-unknown --locked -- -D warnings`, `cargo build --manifest-path web-ui/Cargo.toml --target wasm32-unknown-unknown --release --locked` |
+| Playground and website | `cargo run --bin vilok-web -- playground-build`, `cargo run --bin vilok-web -- website-build`, `cargo run --bin vilok-web -- website-test` |
+| Independent 72-case acceptance | `python docs/benchmarks/vilok-0.3-patch-evaluation/acceptance.py --binary target/debug/vilok.exe` |
+| Layout measurements | `cargo test --release --locked --lib -- --ignored --nocapture list::` |
 
-Until the wiring is approved, the honest limitation is that the module is
-proven by its own tests and its absence from the engine: the 72 acceptance
-cases still pass with zero list behavior, and no list word is reachable from
-a ViLok program.
+### Verification run on Windows (2026-12-26)
+
+All commands ran in the isolated `work/bounded-lists-core` worktree after fast-forwarding the branch from `432f557` to `9bbcd26` (current `origin/main`, which carries the README refresh and the decimal/commas diagnostic work). No file, shell, network or secret capability was used by the module or the checks.
+
+| Check | Result |
+| --- | --- |
+| `cargo fmt --check` | pass |
+| `cargo clippy --locked --all-targets -- -D warnings` | pass |
+| `cargo test --locked` | pass: 190 tests passed, 0 failed, 2 ignored (133 library, including 27 list tests, plus 13 budget, 6 CLI, 12 diagnostics, 9 examples, 4 security CLI, 13 web) |
+| `cargo build --locked --release` | pass |
+| Web crate checks (`web-ui` fmt, clippy and release build for `wasm32-unknown-unknown`) | pass |
+| `cargo run --bin vilok-web -- playground-build` | pass; `playground/dist/` 492,773 bytes total, UI WebAssembly 430,774 bytes |
+| `cargo run --bin vilok-web -- website-build` | pass; 20 routes, 1,233,982 bytes, playground WASM included |
+| `cargo run --bin vilok-web -- website-test` | pass; 660 internal links across 22 pages, 28 search entries, 21 deep links |
+| Independent 72-case acceptance harness against `target/debug/vilok.exe` | pass: 72/72 (names-notes 21, integer-maths 22, text-joining 8, comparisons 21) |
+| `git diff --check` | pass |
+| Layout probe (`cargo test --release --lib -- --ignored --nocapture list::`) | `List<ListElement>` 88 bytes, `ListElement` 48, `Decimal` 32, `Rc<str>` 16, `RunBudget` 32 |
+
+Three review passes were done before these checks:
+
+1. **Correctness and boundaries:** the caps are exact (one under passes, at the cap it is refused); failed operations leave the list and every counter untouched, proven by a 2,000-step seeded property test; a 4,000-step seeded property test matches an independent `Vec`-based reference model on every add, remove, count, kind and display; an empty-rendering item still keeps its display separator; duplicate removal takes the first match; interrupted loops charge exactly the visits made.
+2. **Security and bounded work:** the module has no `unsafe`, no binary floating point, no new dependency, no recursion and no file, shell, network, secret or FFI capability; every counter is checked arithmetic; allocation goes through `Vec::try_reserve` with the cap bounds, and a failed allocation gives the claimed room back; the shared run budget releases live counts on drop, so a run cannot charge itself for memory it released; the step counter is the only cumulative one.
+3. **Compatibility and style:** the parser, checker, runner, terminal commands, WebAssembly exports, examples and guide are untouched, which is why the 72 acceptance cases still pass; the new module compiles on `x86_64-pc-windows-msvc` and `wasm32-unknown-unknown`; wording, layout and diagnostics match the repository's plain-English style; `cargo fmt` and `cargo clippy -D warnings` are clean on every target.
+
+Windows was verified locally. macOS and Linux were not run locally and rely on the repository's CI platform checks.
+
+## Limitations and risks
+
+- The module is not reachable from ViLok programs; no user-visible behavior changes in this proposal, and the 72 acceptance cases pass because nothing about them changed.
+- The cap numbers (decision 9), the one-kind rule's treatment of numbers versus decimals (decision 1), the display of text items (with or without quotes), and every sentence of error wording are provisional until Sajid approves them.
+- The live counters are shared through an `Rc<RefCell>` handle, which keeps the module single-threaded by construction; a multi-threaded host would need a different shared counter before any wiring.
+- The 2,000- and 4,000-step seeded property tests are deterministic and fast but not long-running fuzzing; the caps and counters deserve fuzz coverage once the module is wired.
+- The layout and byte measurements come from one Windows machine; re-measure on other hardware before quoting them in a release note.
