@@ -1,48 +1,13 @@
 use std::cell::RefCell;
-use std::io::{self, Cursor, Write};
 use std::slice;
 
 use crate::engine;
-
-/// Browser-side cap to prevent excessive output from overwhelming the UI.
-/// This is a playground safeguard and does not change ViLok language limits.
-const MAX_OUTPUT_BYTES: usize = 256 * 1024;
+use crate::web::{content, highlight, play};
 
 thread_local! {
     static OUTPUT_BUF: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
     static MESSAGE_BUF: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
-}
-
-struct CappedWriter {
-    buf: Vec<u8>,
-    truncated: bool,
-}
-
-impl Write for CappedWriter {
-    fn write(&mut self, data: &[u8]) -> io::Result<usize> {
-        let remaining = MAX_OUTPUT_BYTES.saturating_sub(self.buf.len());
-        if remaining == 0 {
-            self.truncated = true;
-            return Err(io::Error::new(
-                io::ErrorKind::WriteZero,
-                "Browser output limit reached.",
-            ));
-        }
-        let take = data.len().min(remaining);
-        self.buf.extend_from_slice(&data[..take]);
-        if take < data.len() {
-            self.truncated = true;
-            return Err(io::Error::new(
-                io::ErrorKind::WriteZero,
-                "Browser output limit reached.",
-            ));
-        }
-        Ok(take)
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
+    static RESULT_BUF: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
 }
 
 fn read_utf8(ptr: *const u8, len: usize) -> Result<String, String> {
@@ -61,6 +26,10 @@ fn read_utf8(ptr: *const u8, len: usize) -> Result<String, String> {
 fn set_buffers(output: Vec<u8>, message: String) {
     OUTPUT_BUF.with(|b| *b.borrow_mut() = output);
     MESSAGE_BUF.with(|b| *b.borrow_mut() = message.into_bytes());
+}
+
+fn set_result(text: String) {
+    RESULT_BUF.with(|b| *b.borrow_mut() = text.into_bytes());
 }
 
 #[unsafe(no_mangle)]
@@ -100,6 +69,47 @@ pub extern "C" fn vilok_message_ptr() -> *const u8 {
 #[unsafe(no_mangle)]
 pub extern "C" fn vilok_message_len() -> usize {
     MESSAGE_BUF.with(|b| b.borrow().len())
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn vilok_result_ptr() -> *const u8 {
+    RESULT_BUF.with(|b| b.borrow().as_ptr())
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn vilok_result_len() -> usize {
+    RESULT_BUF.with(|b| b.borrow().len())
+}
+
+/// Return the playground lessons, examples, and AI prompt as a JSON string.
+#[unsafe(no_mangle)]
+pub extern "C" fn vilok_playground_json() -> i32 {
+    set_result(content::playground_json());
+    0
+}
+
+/// Return syntax-highlighting tokens for one line as `[kind, text]` JSON pairs.
+#[unsafe(no_mangle)]
+pub extern "C" fn vilok_tokenize_line(ptr: *const u8, len: usize) -> i32 {
+    match read_utf8(ptr, len) {
+        Ok(line) => {
+            set_result(highlight::tokenize_line_json(&line));
+            0
+        }
+        Err(_) => {
+            set_result("[]".into());
+            1
+        }
+    }
+}
+
+/// Return 1 when pressing Enter after this line should add one indentation step.
+#[unsafe(no_mangle)]
+pub extern "C" fn vilok_should_indent(ptr: *const u8, len: usize) -> i32 {
+    match read_utf8(ptr, len) {
+        Ok(line) => i32::from(content::should_indent_after(&line)),
+        Err(_) => 0,
+    }
 }
 
 /// Validates a ViLok program without executing any steps.
@@ -148,31 +158,7 @@ pub extern "C" fn vilok_run(
             return 1;
         }
     };
-    let program = match engine::check(&source) {
-        Ok(p) => p,
-        Err(msg) => {
-            set_buffers(Vec::new(), msg);
-            return 1;
-        }
-    };
-    let mut writer = CappedWriter {
-        buf: Vec::new(),
-        truncated: false,
-    };
-    let mut reader = Cursor::new(input.into_bytes());
-    match program.run(&mut reader, &mut writer) {
-        Ok(()) => {
-            set_buffers(writer.buf, String::new());
-            0
-        }
-        Err(msg) => {
-            let final_msg = if writer.truncated {
-                "Browser output limit reached (256 KB). Try fewer repeats or shorter output.".into()
-            } else {
-                msg
-            };
-            set_buffers(writer.buf, final_msg);
-            1
-        }
-    }
+    let result = play::run(&source, &input, play::PLAYGROUND_OUTPUT_LIMIT);
+    set_buffers(result.output, result.message);
+    if result.ok { 0 } else { 1 }
 }
