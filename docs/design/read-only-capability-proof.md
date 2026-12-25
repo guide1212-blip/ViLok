@@ -72,4 +72,6 @@ The native test does not establish protection against every filesystem or concur
 | Containment, races and resources | Linux positive reads and synthetic escape cases pass with deterministic swaps; proof read is bounded. Mount fixtures, cross-platform races and filesystem-specific behavior are unverified. |
 | Compatibility, docs and CI | The public interpreter, arithmetic/parser features, Rust/WASM budgets and dependency set are unchanged. CI compiles/tests the isolated proof on its existing OS matrix; only the Linux x86_64 host evidence is available in this run. |
 
+**Selected follow-on direction:** develop separate handle-relative backends per OS, with native security tests on each. This is a research direction, not approval to enable reads; the go/no-go criteria below still apply.
+
 **Enable read-first only after all of these are true:** trusted prompt implementation is outside script input; execution uses the exact checked bytes; root and target identity are bound to OS handles; native tests pass on Windows, macOS and Linux; mount/volume and hard-link behavior is exercised or explicitly refused; symlink/reparse and race tests pass with barriers and sentinels; file-read budgets and cancellation are enforced; the selected backend and all dependencies receive a security/advisory and license review. Until then, keep every file command disabled.
