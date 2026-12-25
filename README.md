@@ -2,58 +2,98 @@
 
 [![Check ViLok](https://github.com/sazid63/ViLok/actions/workflows/check.yml/badge.svg)](https://github.com/sazid63/ViLok/actions/workflows/check.yml)
 
-Read your first program out loud. What will it do if you type 15?
+ViLok is a small, security-first programming language that reads like plain English. It's made for beginners and for people who use AI to write code. Its promise is simple: **you can read what AI wrote.**
 
 ```text
-show "What is 8 + 7?"
-ask for a number as answer
-if answer is 15
-    show "Correct!"
+note Work out a small order discount.
+show "What is the price?"
+ask for a number as price
+show "How many items?"
+ask for a number as quantity
+set subtotal to price * quantity
+if subtotal is at least 100 and quantity is more than 1
+    show "You get 10 off. Total:" with (subtotal - 10)
 otherwise
-    show "The answer is 15."
+    show "Total:" with subtotal
 end if
 ```
 
-ViLok is an experimental programming language for beginners and people who use AI to write code. It checks the entire program before asking the first question. If something is wrong, it points to a line and suggests a fix.
+Read it out loud and you already know what it does. ViLok checks the whole program before it asks the first question. If something is wrong, it names the line and suggests the fix.
 
-## Join the project
+## Status
 
-[Pick a task on the board](https://github.com/users/sazid63/projects/2/views/1) · [First issues](https://github.com/sazid63/ViLok/labels/good%20first%20issue) · [Contributor guide](CONTRIBUTING.md) · [AI instructions](AGENTS.md)
+ViLok is an early preview. It runs programs in a terminal, and nothing has been released yet.
 
-## Try the quiz
+| Works today | Not yet |
+| --- | --- |
+| Text and whole numbers, including negatives | Decimals and `/` (decided, not connected yet) |
+| `+`, `-` and `*`, with brackets when signs mix | Lists |
+| `with` to join a label and a value | Reusable tasks |
+| `show`, `ask for text`, `ask for a number` | File commands (permission model tested, still switched off) |
+| `if` with `is`, `is not`, `is more than`, `is less than`, `is at least`, `is at most`, plus `and` or `or` | Websites and secrets |
+| `otherwise`, `repeat 3 times` and `note` lines | Desktop windows |
+| A checker that finds mistakes before anything runs | A published release or website |
 
-If you have the Windows preview package, extract the ZIP and double-click `Try-ViLok.cmd`. To run your own examples, open PowerShell in the extracted folder and type `.\vilok.exe run examples\shopping.vilok`.
+The language rules on main are the approved 0.3 rules. The version number in `Cargo.toml` still says 0.2.0 until a release is approved. [docs/state.md](docs/state.md) has the full current picture.
 
-To build from this repository, install [Rust](https://rustup.rs/), open a terminal in the repository folder and run these commands.
+## Try it
+
+Install [Rust](https://rustup.rs/), open a terminal in this folder and run:
 
 ```sh
 cargo run -- demo
-cargo run -- check examples/shopping.vilok
-cargo run -- run examples/shopping.vilok
+cargo run -- check examples/discount.vilok
+cargo run -- run examples/discount.vilok
 ```
 
-The first command runs the quiz. The second checks the shopping program without running it. The third asks your name and how many items you have. Try two items at 10 and 15 dollars. You should see a total of 25.
+The first command runs a built-in quiz. The second checks a program without running it. The third runs it. Try a price of 60 and a quantity of 2.
 
-## Make it yours
+To write your own, save a file like `hello.vilok`, then run `cargo run -- check hello.vilok` and `cargo run -- run hello.vilok`. Once built with `cargo build --release --locked`, the program is `target/release/vilok` (`vilok.exe` on Windows) and you can use `vilok` in place of `cargo run --`.
 
-Open [quiz.vilok](examples/quiz.vilok) in a text editor. Change the question, the correct answer and the hint. Save it, then run `cargo run -- run examples/quiz.vilok`. The built-in demo stays the same until you rebuild it.
+You can also build a Windows, Linux or macOS package yourself, or run the browser playground locally. See the [installation guide](docs/installation.md) and the [playground](playground/README.md).
 
-- [One-page guide](docs/guide.md) for people and AI assistants
-- [AI quickstart](docs/ai-quickstart.md) for writing and checking a first program
-- [Adding two prices](examples/price.vilok) and [adding a basket of prices](examples/shopping.vilok)
-- [Reading-minutes tracker](examples/reading.vilok) and [discount example](examples/discount.vilok)
-- [Specification](docs/specification.md) for the 0.3 grammar and exact messages
-- [Project state](docs/state.md) and [design decisions](docs/decisions.md)
-- [Browser playground](playground/README.md), [local website](website/README.md) and [experimental editor support](editors/vscode/README.md)
+## The whole language on one screen
 
-## Safety and scope
+| Line | What it does |
+| --- | --- |
+| `set price to 20` | Stores a value. `is` never stores |
+| `set total to price + tax` | Calculates with `+`, `-` or `*` |
+| `show "Total:" with total` | Prints text and values on one line |
+| `ask for a number as age` | Asks and stores the answer. Asks again if it isn't a number |
+| `if age is at least 18` ... `otherwise` ... `end if` | Chooses one of two paths |
+| `repeat 3 times` ... `end repeat` | Repeats some steps |
+| `note Anything you like` | A note for people. ViLok skips it |
 
-This preview runs terminal scripts. Scripts can read your answers and display them. Keep passwords and other secrets out of prompts. The runner reads the program file you select. Scripts have no file, network, shell or window commands. File permissions and simple desktop windows are planned.
+Names are lowercase with `_` between words, like `item_price`. The [one-page guide](docs/guide.md) explains every rule, and the [specification](docs/specification.md) has the exact grammar and messages.
 
-## Build and test
+## Safety
 
-Run `cargo build --release --locked` to create `target/release/vilok` (`vilok.exe` on Windows). Run `cargo test --locked` for the tests. GitHub also checks formatting, Clippy warnings and release builds on Windows, macOS and Linux.
+Today, a ViLok program can only read your answers and show text. It can't open files, reach the internet, read secrets or run other programs. The runner reads only the program file you choose, and limits on program size, answers and output stop a program from using too much memory. Don't type passwords into a program's questions.
+
+Files and websites will need permission lines in plain English at the top of a program, like `allow reading files in "Downloads"`. ViLok will show what a program asks for before it runs and check again before anything risky, such as deleting a file. That model is designed and tested in a simulation, but it's switched off until the checks are finished. See the [permission language](docs/design/permission-language.md) and the [threat model](docs/design/threat-model.md).
+
+## Documentation
+
+- **Learn:** [first steps](docs/first-steps.md), [one-page guide](docs/guide.md), [troubleshooting](docs/troubleshooting.md) and [examples](examples)
+- **Using AI:** [AI quickstart](docs/ai-quickstart.md) and [AI generation rules](docs/design/ai-generation-rules.md)
+- **Reference:** [specification](docs/specification.md), [decisions](docs/decisions.md) and [current state](docs/state.md)
+- **Where it's going:** [design documents](docs/design/README.md), [roadmap](docs/design/language-roadmap.md) and [open questions](docs/design/decisions-needed.md). These are proposals unless decisions.md says they're approved
+- **Everything else:** [documentation index](docs/README.md)
+
+## Help build it
+
+Pick a task on the [project board](https://github.com/users/sazid63/projects/2/views/1) or a [good first issue](https://github.com/sazid63/ViLok/labels/good%20first%20issue). Read the [contributor guide](CONTRIBUTING.md) first. AI assistants start from [AGENTS.md](AGENTS.md).
+
+Before opening a pull request, run:
+
+```sh
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+```
+
+GitHub runs the same checks on Windows, macOS and Linux. Browser checks for the playground and website are in the [contributor guide](CONTRIBUTING.md#browser-checks).
 
 ## License
 
-ViLok is licensed under [GPL-3.0-or-later](LICENSE), as recorded in [the project decision](docs/decisions.md#project-license). Programs you write in ViLok belong to you.
+ViLok is licensed under [GPL-3.0-or-later](LICENSE), as recorded in the [project decision](docs/decisions.md#project-license). Programs you write in ViLok belong to you.

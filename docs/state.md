@@ -18,7 +18,7 @@ Use the [ViLok board](https://github.com/users/sazid63/projects/2/views/1) and l
 - [specification.md](specification.md) describes exactly what the 0.3 rules do. Proposals for the rest of the language are in [design/](design/README.md).
 - Scripts cannot access files, websites, secrets or the shell. Only the runner reads the program selected by the user.
 
-- The merged host budget layer bounds source, one answer, all answers and output. Branch `work/joined-text-budget` adds a host limit for joined text values so `with` cannot grow one value without bound. An isolated default-deny permission model is tested with a simulated file system. Real file commands remain disabled. See the [threat model](design/threat-model.md) and [security testing notes](security-testing.md).
+- The merged host budget layer bounds source, one answer, all answers and output. A host limit for joined text values stops `with` from growing one value without bound. An exact decimal module (`src/decimal.rs`) is merged and tested but not yet connected to the language. An isolated default-deny permission model is tested with a simulated file system. Real file commands remain disabled. See the [threat model](design/threat-model.md) and [security testing notes](security-testing.md).
 
 ## Waiting on Sajid
 
