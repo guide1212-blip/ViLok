@@ -124,7 +124,7 @@ fn checked_math(sign: Sign, left: i64, right: i64) -> Result<i64, &'static str> 
 }
 
 impl Expression<'_> {
-    fn evaluate(&self, values: &Values) -> Result<Value, &'static str> {
+    fn evaluate(&self, values: &Values, value_limit: usize) -> Result<Value, &'static str> {
         match self {
             Self::Single(term) => Ok(term.get(values)),
             Self::Chain(Sign::With, parts) => {
@@ -133,16 +133,20 @@ impl Expression<'_> {
                     if index > 0 {
                         joined.push(' ');
                     }
-                    joined.push_str(&part.evaluate(values)?.as_text());
+                    let text = part.evaluate(values, value_limit)?.as_text();
+                    if joined.len().saturating_add(text.len()) > value_limit {
+                        return Err("The joined text is too large. Use shorter text.");
+                    }
+                    joined.push_str(&text);
                 }
                 Ok(Value::Text(joined.into()))
             }
             Self::Chain(sign, parts) => {
-                let Value::Number(mut total) = parts[0].evaluate(values)? else {
+                let Value::Number(mut total) = parts[0].evaluate(values, value_limit)? else {
                     unreachable!("check requires a number here")
                 };
                 for part in &parts[1..] {
-                    let Value::Number(right) = part.evaluate(values)? else {
+                    let Value::Number(right) = part.evaluate(values, value_limit)? else {
                         unreachable!("check requires a number here")
                     };
                     total = checked_math(*sign, total, right)?;
@@ -203,6 +207,7 @@ struct Run<'a, 'io> {
     values: Values<'a>,
     reader: AnswerReader<'io>,
     output: LimitedWriter<'io>,
+    value_limit: usize,
     started: usize,
     completed: usize,
 }
@@ -288,11 +293,15 @@ impl<'a> Run<'a, '_> {
             self.count(*line)?;
             match action {
                 Action::Set(name, expression) => {
-                    let value = expression.evaluate(&self.values).map_err(fail)?;
+                    let value = expression
+                        .evaluate(&self.values, self.value_limit)
+                        .map_err(fail)?;
                     self.values.insert(name, value);
                 }
                 Action::Show(expression) => {
-                    let value = expression.evaluate(&self.values).map_err(fail)?;
+                    let value = expression
+                        .evaluate(&self.values, self.value_limit)
+                        .map_err(fail)?;
                     let wrote = match value {
                         Value::Text(text) => writeln!(self.output, "{text}"),
                         Value::Number(n) => writeln!(self.output, "{n}"),
@@ -363,6 +372,7 @@ impl<'a> Program<'a> {
             values: Values::new(),
             reader: AnswerReader::new(input, budgets),
             output: LimitedWriter::new(output, budgets.output_bytes),
+            value_limit: budgets.value_bytes,
             started: 0,
             completed: 0,
         };

@@ -1,17 +1,17 @@
 # Security and performance testing notes
 
-These notes record what was measured and tested on branch `work/host-budget-permissions` (base `af026c0`). The measurements are from one real Windows machine. They are not invented, not copied from another runtime, and not a comparison with Python or Rust.
+These notes record what was measured and tested on the merged host budget layer and its joined-text update (branch `work/joined-text-budget`, based on current main). Measurements from the original 0.2 branch are marked as historical. They are from one real Windows machine, not invented, not copied from another runtime, and not a comparison with Python or Rust.
 
 ## What the tests cover
 
 | Area | Where |
 | --- | --- |
 | Source budget, growing reader, detection byte, BOM/CRLF, invalid UTF-8, split multibyte, one-byte reader, host override | `src/budget/tests.rs`, `tests/budgets.rs`, `tests/security_cli.rs` |
-| One-byte answer reading, LF/CRLF/EOF, byte counting, split CRLF, retry and blank totals, exact 16-answer total, reset per run, output cap | `src/budget/tests.rs`, `tests/budgets.rs` |
+| One-byte answer reading, LF/CRLF/EOF, byte counting, split CRLF, retry and blank totals, exact 16-answer total, reset per run, output cap, joined-text growth and override | `src/budget/tests.rs`, `tests/budgets.rs` |
 | Failed check executes no part of the program; oversized source and answer leave no output or later steps | `tests/budgets.rs`, `tests/security_cli.rs`, existing `tests/diagnostics.rs` |
-| Host budget boundaries and recovery in the browser runner | `tests/web.rs` and the WASM entry points in `src/wasm.rs` |
+| Host budget boundaries, joined-text cap and recovery in the browser runner | `tests/web.rs`, `src/web/play.rs`, `web-ui/src/ingress.rs` and the WASM entry points in `src/wasm.rs` |
 | Default deny, typed operations, create versus overwrite, both ends of moves, per-action approval and same-scope batches, approval expiry, unattended refusal, script input cannot approve, path traversal, sibling prefix, case and Unicode, Windows device/UNC/ADS names, symlinks, junctions, links loops, directory swap and file change races, refusal keeps files | `src/permission/tests.rs` |
-| Malformed source, unmatched quotes, deep nesting, overflow, output growth and retry exits | existing `src/engine/tests.rs`, `tests/diagnostics.rs`, plus budget tests above |
+| Malformed source, unmatched quotes, mixed signs, deep blocks and brackets, overflow, negative repeat, output growth and retry exits | existing `src/engine/tests.rs`, `tests/diagnostics.rs`, plus budget tests above |
 
 The permission tests use only an in-memory `SimFs`. They do not touch real files, secrets, the network, the shell or production data.
 
@@ -30,7 +30,7 @@ Machine: Windows 10 build 26300, AMD64, 12 logical CPUs, Rust 1.99.1, Node 24.19
 | Website build and tests | `node website/build.mjs`, `node website/tests/website.test.mjs` | Pass; 23 artifacts, 659 links, 27 search entries, 20 deep links |
 | CLI examples | Release binary with `examples/price.vilok`, `examples/shopping.vilok` check, and `examples/quiz.vilok` with answer `10` | Pass: `25`, check passed, quiz hint printed |
 
-After integrating the 0.3 grammar and Rust web builder, the original benchmark rows above are historical, not measurements of this merged version. The independent 72-case 0.3 acceptance suite in `docs/benchmarks/vilok-0.3-patch-evaluation/acceptance.py` passed unchanged. The combined Windows run passed 145 Rust tests (90 library, 12 budgets, 6 CLI, 12 diagnostics, 9 examples, 4 security CLI, 12 web), format, Clippy (native and WASM), release and WASM builds. Rust web commands `cargo run --bin vilok-web -- playground-build`, `playground-test`, `website-build`, and `website-test` passed; 23 required artifacts, 660 links, 28 search entries and 21 playground deep links were verified. The existing WASM budget assertions were run against the compiled module without restoring the deleted Node test file. No interactive browser run was performed.
+After integrating the 0.3 grammar and Rust web builder, the original benchmark rows above are historical, not measurements of this merged version. The joined-text update on `work/joined-text-budget` passed 147 Rust tests (90 library, 13 budgets, 6 CLI, 12 diagnostics, 9 examples, 4 security CLI, 13 web), format and Clippy (native and WASM). Rust web build and test commands passed, as described in the PR checks. No interactive browser run was performed.
 
 macOS and Linux were not run locally. GitHub Actions must verify them. The permission model has platform-specific simulated tests for all three systems, but no real OS file backend exists yet.
 
@@ -68,5 +68,5 @@ Method: release binary `target/release/vilok.exe`, subprocess wall time in Pytho
 
 - Only Windows was tested locally. macOS and Linux real OS behavior is unverified.
 - The permission module is a simulation. Real path checks need operating-system anchored handles (for example directory-relative opens), junction and mount checks, and independent tests on all three platforms before file commands are enabled.
-- There is no wall-clock run timer, value memory budget, module recursion limit or call-depth limit yet. These are recorded in the [threat model](design/threat-model.md).
+- There is no wall-clock run timer, list or total-memory budget, module recursion limit or call-depth limit yet. Single joined text values now have a host budget. These are recorded in the [threat model](design/threat-model.md).
 - The browser worker bounds input before encoding and Rust borrows answer bytes directly instead of copying them twice. Browser interactive tests were not run; only Node tests against the real WASM module and the built static files were run.

@@ -15,6 +15,8 @@ pub const DEFAULT_ANSWER_BYTES: usize = 64 * 1024;
 pub const DEFAULT_TOTAL_INPUT_BYTES: usize = 1024 * 1024;
 /// Inclusive output byte limit for the default test profile (8 MiB).
 pub const DEFAULT_OUTPUT_BYTES: usize = 8 * 1024 * 1024;
+/// Inclusive limit for text built by joining values with the default profile (1 MiB).
+pub const DEFAULT_VALUE_BYTES: usize = 1024 * 1024;
 
 /// Trusted host limits for one check and one run.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -27,6 +29,9 @@ pub struct Budgets {
     pub total_input_bytes: usize,
     /// Output bytes shown in one run.
     pub output_bytes: usize,
+    /// Largest text value built by joining in one run. Single source literals
+    /// are bounded by `source_bytes`, and one answer by `answer_bytes`.
+    pub value_bytes: usize,
 }
 
 impl Default for Budgets {
@@ -36,6 +41,7 @@ impl Default for Budgets {
             answer_bytes: DEFAULT_ANSWER_BYTES,
             total_input_bytes: DEFAULT_TOTAL_INPUT_BYTES,
             output_bytes: DEFAULT_OUTPUT_BYTES,
+            value_bytes: DEFAULT_VALUE_BYTES,
         }
     }
 }
