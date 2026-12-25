@@ -26,6 +26,10 @@ Use the [ViLok board](https://github.com/users/sazid63/projects/2/views/1) and l
   language syntax. Its fixed and flexible layouts, text and field limits,
   exact-decimal values and shared run accounting are documented in
   [bounded-records.md](design/bounded-records.md).
+- A parser-free, dependency-free static semantic checker prototype is on
+  `work/static-semantic-checker`. It checks an in-memory typed representation
+  only; its scope, type, result and recursion rules remain proposals. See
+  [static-semantic-checker.md](design/static-semantic-checker.md).
 
 ## Waiting on Sajid
 

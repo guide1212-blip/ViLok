@@ -97,6 +97,17 @@ calls only up to its runtime depth limit; whether the language checker should
 instead reject recursion is still open. Text/number/decimal values are
 supported by the Rust API, not approved task syntax.
 
+### Experimental static checker (not language behavior)
+
+[`src/checker.rs`](../../src/checker.rs) checks a typed in-memory program
+representation, including private scopes, task signatures, calls, return
+kinds and bounded call-graph traversal. Nested-block shadowing and the optional
+non-recursive graph check are explicit experiments; neither decides the
+language rule. It is not wired to the parser or interpreter and does not
+replace the runtime checks in `src/task.rs`. Its design, beginner-facing
+diagnostic examples, limits and possible interpreter connection are in
+[static-semantic-checker.md](static-semantic-checker.md).
+
 Open decisions for Sajid:
 
 - Should the language reject recursive task graphs, or allow recursion under
