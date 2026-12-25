@@ -1,0 +1,23 @@
+show "How many items are on your packing list?"
+ask for a number as items
+set missed to 0
+set item to 1
+repeat items times
+    show "Check item number:"
+    show item
+    show "Is it packed? Type yes or no."
+    ask for text as answer
+    if answer is "no"
+        set missed to missed + 1
+        show "Remember to pack it."
+    otherwise
+        if answer is "yes"
+            show "Packed."
+        otherwise
+            show "Please answer yes or no. This item was not counted as packed or missed."
+        end if
+    end if
+    set item to item + 1
+end repeat
+show "Items to pack:"
+show missed

@@ -5,8 +5,16 @@ type Names<'a> = HashMap<&'a str, Kind>;
 const SMART_QUOTES: [char; 2] = ['“', '”'];
 const QUOTE_HELP: &str =
     "Use straight double quotes, like \"Hello\". Replace the curly quotes around the text.";
+const DIAGNOSTIC_NAME_LIMIT: usize = 32;
+const COMMANDS: [&str; 5] = ["set", "show", "ask", "if", "repeat"];
 
 fn words(mut text: &str) -> Result<Vec<&str>, String> {
+    if text.starts_with("```") {
+        return Err(
+            "Copy only the ViLok code between the Markdown fences; do not include the fences."
+                .into(),
+        );
+    }
     let mut result = Vec::new();
     while !text.is_empty() {
         let size = if let Some(after) = text.strip_prefix('"') {
@@ -46,9 +54,11 @@ fn define<'a>(names: &mut Names<'a>, name: &'a str, kind: Kind) -> Result<(), St
         );
     }
     if names.get(name).is_some_and(|old| *old != kind) {
-        return Err(format!(
-            "'{name}' cannot switch between text and numbers. Use a different name."
-        ));
+        return Err(if name.len() <= DIAGNOSTIC_NAME_LIMIT {
+            format!("'{name}' cannot switch between text and numbers. Use a different name.")
+        } else {
+            "This name cannot switch between text and numbers. Use a different name.".into()
+        });
     }
     names.insert(name, kind);
     Ok(())
@@ -68,8 +78,15 @@ fn term<'a>(word: &'a str, names: &Names) -> Result<(Term<'a>, Kind), String> {
             "Use a name, a whole number or text in double quotes. Leave spaces around '+'.".into(),
         );
     }
-    let kind = names.get(word).ok_or_else(|| format!(
-        "'{word}' might have no value here. Set it first on every path, or write \"{word}\" for text."))?;
+    let kind = names.get(word).ok_or_else(|| {
+        if word.len() <= DIAGNOSTIC_NAME_LIMIT {
+            format!(
+                "'{word}' might have no value here. Set it first on every path, or write \"{word}\" for text."
+            )
+        } else {
+            "This name might have no value here. Set it first on every path, or write the text in double quotes.".into()
+        }
+    })?;
     Ok((Term::Name(word), *kind))
 }
 
@@ -134,6 +151,90 @@ fn near_miss(tokens: &[&str]) -> String {
     }
 }
 
+fn is_unquoted_phrase(parts: &[&str], names: &Names) -> bool {
+    parts.len() > 1
+        && parts.iter().all(|word| {
+            !names.contains_key(*word) && word.bytes().all(|byte| byte.is_ascii_alphabetic())
+        })
+}
+
+fn one_edit_or_swap(left: &[u8], right: &[u8]) -> bool {
+    if left.len() == right.len() {
+        let mut first = None;
+        let mut second = None;
+        for (index, (left, right)) in left.iter().zip(right).enumerate() {
+            if left != right {
+                match (first, second) {
+                    (None, _) => first = Some(index),
+                    (Some(_), None) => second = Some(index),
+                    (Some(_), Some(_)) => return false,
+                }
+            }
+        }
+        return match (first, second) {
+            (Some(_), None) => true,
+            (Some(first), Some(second)) => {
+                second == first + 1 && left[first] == right[second] && left[second] == right[first]
+            }
+            _ => false,
+        };
+    }
+
+    let (longer, shorter) = if left.len() > right.len() {
+        (left, right)
+    } else {
+        (right, left)
+    };
+    if longer.len() - shorter.len() != 1 {
+        return false;
+    }
+    let mut long_index = 0;
+    let mut short_index = 0;
+    let mut edits = 0;
+    while long_index < longer.len() && short_index < shorter.len() {
+        if longer[long_index] == shorter[short_index] {
+            long_index += 1;
+            short_index += 1;
+        } else {
+            edits += 1;
+            long_index += 1;
+            if edits > 1 {
+                return false;
+            }
+        }
+    }
+    if long_index < longer.len() {
+        edits += 1;
+    }
+    edits == 1
+}
+
+fn command_error(word: &str) -> String {
+    if word.is_ascii() && word.len() <= 7 {
+        let mut normalized = [0; 7];
+        for (output, input) in normalized.iter_mut().zip(word.bytes()) {
+            *output = input.to_ascii_lowercase();
+        }
+        let word_bytes = &normalized[..word.len()];
+        let mut suggestion = None;
+        for command in COMMANDS {
+            if word.eq_ignore_ascii_case(command) {
+                return format!("Commands are lowercase. Write '{command}'.");
+            }
+            if one_edit_or_swap(word_bytes, command.as_bytes()) {
+                if suggestion.is_some() {
+                    return "Start with 'set', 'show', 'ask', 'if' or 'repeat'.".into();
+                }
+                suggestion = Some(command);
+            }
+        }
+        if let Some(command) = suggestion {
+            return format!("Did you mean '{command}'? Commands are lowercase.");
+        }
+    }
+    "Start with 'set', 'show', 'ask', 'if' or 'repeat'.".into()
+}
+
 struct Parser<'a> {
     lines: std::iter::Peekable<std::vec::IntoIter<(usize, Vec<&'a str>)>>,
     line: usize,
@@ -146,6 +247,15 @@ impl<'a> Parser<'a> {
         {
             self.lines.next();
             return Ok(());
+        }
+        if kind == "if"
+            && let Some((line, words)) = self.lines.peek()
+            && words == &["otherwise"]
+        {
+            self.line = *line;
+            return Err(
+                "Use 'otherwise' only once in an 'if'; close the block with 'end if'.".into(),
+            );
         }
         self.line = opener;
         Err(format!(
@@ -166,9 +276,47 @@ impl<'a> Parser<'a> {
             self.line = line;
             let action = match tokens.as_slice() {
                 ["set", name, "to", parts @ ..] => {
+                    if parts.is_empty() {
+                        return Err("Add a value after 'to', like 'set price to 20'.".into());
+                    }
+                    if parts.len() > 1
+                        && !parts.contains(&"+")
+                        && parts[0].starts_with('"')
+                        && parts[0].ends_with('"')
+                    {
+                        return Err(
+                            "The closing quote ends the text. Remove extra words or put them inside the quotes, like 'set message to \"Hello there\"'."
+                                .into(),
+                        );
+                    }
+                    if is_unquoted_phrase(parts, names) {
+                        return Err(
+                            "Put text in double quotes, like 'set message to \"Hello there\"'."
+                                .into(),
+                        );
+                    }
                     let (value, kind) = expression(parts, names)?;
                     define(names, name, kind)?;
                     Action::Set(name, value)
+                }
+                ["show"] => {
+                    return Err("Add a value to show, like 'show \"Hello\"'.".into());
+                }
+                ["show", first, rest @ ..]
+                    if !rest.is_empty()
+                        && !rest.contains(&"+")
+                        && first.starts_with('"')
+                        && first.ends_with('"') =>
+                {
+                    return Err(
+                        "The closing quote ends the text. Remove extra words or put them inside the quotes, like 'show \"Hello there\"'."
+                            .into(),
+                    );
+                }
+                ["show", parts @ ..] if is_unquoted_phrase(parts, names) => {
+                    return Err(
+                        "Put multi-word text in double quotes, like 'show \"Hello there\"'.".into(),
+                    );
                 }
                 ["show", parts @ ..] => Action::Show(expression(parts, names)?.0),
                 ["ask", "for", "text", "as", name] => {
@@ -178,6 +326,27 @@ impl<'a> Parser<'a> {
                 ["ask", "for", "a", "number", "as", name] => {
                     define(names, name, Kind::Number)?;
                     Action::Ask(name, Kind::Number)
+                }
+                ["ask", "for", "text"] => {
+                    return Err("Add 'as' and a name, like 'ask for text as name'.".into());
+                }
+                ["ask", "for", "text", "as"] => {
+                    return Err("Add a name after 'as', like 'ask for text as name'.".into());
+                }
+                ["ask", "for", "a", "number"] => {
+                    return Err("Add 'as' and a name, like 'ask for a number as age'.".into());
+                }
+                ["ask", "for", "a", "number", "as"] => {
+                    return Err("Add a name after 'as', like 'ask for a number as age'.".into());
+                }
+                ["if"] => {
+                    return Err("Start a choice with 'if age is 18'.".into());
+                }
+                ["if", _] => {
+                    return Err("Write 'is' and a value, like 'if age is 18'.".into());
+                }
+                ["if", _, "is"] => {
+                    return Err("Add a value after 'is', like 'if age is 18'.".into());
                 }
                 ["if", left, "is", right] => {
                     let (a, x) = term(left, names)?;
@@ -227,6 +396,19 @@ impl<'a> Parser<'a> {
                 {
                     return Err(spaced_name(rest).unwrap());
                 }
+                ["repeat"] => {
+                    return Err(
+                        "Add a whole-number count and 'times', like 'repeat 3 times'.".into(),
+                    );
+                }
+                ["repeat", "times"] => {
+                    return Err(
+                        "Add a whole-number count before 'times', like 'repeat 3 times'.".into(),
+                    );
+                }
+                ["repeat", _] => {
+                    return Err("Add 'times' after the count, like 'repeat 3 times'.".into());
+                }
                 ["ask", ..] => {
                     return Err("Try 'ask for text as name' or 'ask for a number as age'.".into());
                 }
@@ -246,10 +428,22 @@ impl<'a> Parser<'a> {
                 ["if", ..] => return Err("Try 'if age is 18'.".into()),
                 ["repeat", ..] => return Err("Try 'repeat 3 times'.".into()),
                 ["end"] => return Err("Write 'end if' or 'end repeat'.".into()),
-                ["otherwise" | "end", ..] => {
+                ["otherwise", ..] => {
+                    return Err(
+                        "Check the matching 'if' or 'repeat' above this line. Use 'otherwise' inside an 'if', like 'if age is 18'."
+                            .into(),
+                    );
+                }
+                ["end", ..] => {
                     return Err("Check the matching 'if' or 'repeat' above this line.".into());
                 }
-                _ => return Err(near_miss(&tokens)),
+                _ => {
+                    let message = near_miss(&tokens);
+                    if message == "Start with 'set', 'show', 'ask', 'if' or 'repeat'." {
+                        return Err(command_error(tokens.first().copied().unwrap_or_default()));
+                    }
+                    return Err(message);
+                }
             };
             steps.push(Step { line, action });
         }

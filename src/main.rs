@@ -11,16 +11,15 @@ fn read_source(path: &Path) -> Result<String, String> {
     if path.extension().is_none_or(|ext| ext != "vilok") {
         return Err("Choose a program file ending in .vilok.".into());
     }
-    if !path.is_file() {
-        return Err(format!(
-            "Could not find a program at '{}'. Check the file name and folder.",
-            path.display()
-        ));
-    }
-    fs::read_to_string(path).map_err(|error| format!(
-        "Could not read '{}'. Check that you can open it and that it is saved as UTF-8 text. ({error})",
-        path.display()
-    ))
+    fs::read_to_string(path).map_err(|error| {
+        if error.kind() == io::ErrorKind::NotFound {
+            "Could not find that program. Check the file name and folder.".into()
+        } else {
+            format!(
+                "Could not read this program. Check that you can open it and that it is saved as UTF-8 text. ({error})"
+            )
+        }
+    })
 }
 
 fn cli() -> Result<(), String> {

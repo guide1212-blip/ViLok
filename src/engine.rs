@@ -84,7 +84,8 @@ struct Run<'a, 'io> {
     values: Values<'a>,
     input: &'io mut dyn BufRead,
     output: &'io mut dyn Write,
-    done: usize,
+    started: usize,
+    completed: usize,
 }
 
 const WRITE_ERROR: &str = "Could not show the result. Check that your terminal is open.";
@@ -125,19 +126,19 @@ impl<'a> Run<'a, '_> {
     }
 
     fn count(&mut self, line: usize) -> Result<(), String> {
-        if self.done >= 1_000_000 {
+        if self.started >= 1_000_000 {
             return Err(format!(
                 "Line {line}: This run reached one million steps. Try fewer repeats."
             ));
         }
-        self.done += 1;
+        self.started += 1;
         Ok(())
     }
 
     fn block(&mut self, program: &Program<'a>) -> Result<(), String> {
         for Step { line, action } in &program.0 {
-            let done = self.done;
-            let fail = |why: &str| format!("Line {line}: {why} Steps completed: {done}.");
+            let completed = self.completed;
+            let fail = |why: &str| format!("Line {line}: {why} Steps completed: {completed}.");
             self.count(*line)?;
             match action {
                 Action::Set(name, expression) => {
@@ -169,6 +170,7 @@ impl<'a> Run<'a, '_> {
                     }
                 }
             }
+            self.completed += 1;
         }
         Ok(())
     }
@@ -180,7 +182,8 @@ impl<'a> Program<'a> {
             values: Values::new(),
             input,
             output,
-            done: 0,
+            started: 0,
+            completed: 0,
         };
         run.block(self)
     }

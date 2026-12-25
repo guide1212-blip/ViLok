@@ -1,0 +1,13 @@
+show "How many reading sessions today?"
+ask for a number as sessions
+set total to 0
+set session to 1
+repeat sessions times
+    show "Minutes in session:"
+    show session
+    ask for a number as minutes
+    set total to total + minutes
+    set session to session + 1
+end repeat
+show "Reading minutes today:"
+show total

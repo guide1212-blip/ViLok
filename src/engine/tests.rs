@@ -224,3 +224,249 @@ fn names_the_right_word_for_common_slips() {
     rejects("set x to 1 + 2 + 3", "Add two values at a time.");
     rejects("show \"Total \" + 1", "use two 'show' lines");
 }
+
+#[test]
+fn accepts_one_million_steps_and_stops_before_the_next() {
+    let accepted = check("repeat 1000000 times\nend repeat").unwrap();
+    assert!(accepted.run(&mut &b""[..], &mut Vec::new()).is_ok());
+
+    let rejected = check("repeat 1000001 times\nend repeat").unwrap();
+    assert!(
+        rejected
+            .run(&mut &b""[..], &mut Vec::new())
+            .unwrap_err()
+            .contains("one million")
+    );
+}
+
+#[test]
+fn accepts_exactly_32_nested_blocks() {
+    let mut source = "repeat 0 times\n".repeat(32);
+    source.push_str(&"end repeat\n".repeat(32));
+    assert_eq!(run(&source, ""), "");
+}
+
+#[test]
+fn addition_handles_zero_and_the_largest_number() {
+    assert_eq!(
+        run(
+            "show 0 + 0\nset largest to 9223372036854775807\nshow largest + 0",
+            ""
+        ),
+        "0\n9223372036854775807\n"
+    );
+}
+
+#[test]
+fn nested_choices_preserve_values_set_on_every_path() {
+    let source = "set flag to 1\nif flag is 1\nif flag is 1\nset kept to 2\notherwise\nset kept to 3\nend if\notherwise\nset kept to 4\nend if\nshow kept";
+    assert_eq!(run(source, ""), "2\n");
+}
+
+#[test]
+fn closed_output_writer_returns_an_error_instead_of_panicking() {
+    struct ClosedOutput;
+
+    impl std::io::Write for ClosedOutput {
+        fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+            Err(std::io::ErrorKind::BrokenPipe.into())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Err(std::io::ErrorKind::BrokenPipe.into())
+        }
+    }
+
+    let error = check("show \"hello\"")
+        .unwrap()
+        .run(&mut &b""[..], &mut ClosedOutput)
+        .unwrap_err();
+    assert!(error.contains("Line 1"));
+    assert!(error.contains("Could not show the result"));
+}
+
+#[test]
+fn failures_inside_branches_and_later_loop_iterations_count_only_completed_steps() {
+    let branch = check(
+        "set total to 9223372036854775807\nif total is 9223372036854775807\nset total to total + 1\nend if\nshow \"after\"",
+    )
+    .unwrap();
+    let error = branch.run(&mut &b""[..], &mut Vec::new()).unwrap_err();
+    assert!(error.contains("Line 3:"));
+    assert!(error.contains("Steps completed: 1."));
+    assert!(!error.contains("after"));
+
+    let looped = check(
+        "set total to 9223372036854775806\nrepeat 2 times\nset total to total + 1\nend repeat\nshow \"after\"",
+    )
+    .unwrap();
+    let error = looped.run(&mut &b""[..], &mut Vec::new()).unwrap_err();
+    assert!(error.contains("Line 3:"));
+    assert!(error.contains("Steps completed: 2."));
+    assert!(!error.contains("after"));
+}
+
+#[test]
+fn empty_text_input_is_distinct_from_eof_and_invalid_number_eof() {
+    let mut output = Vec::new();
+    check("ask for text as answer\nshow answer")
+        .unwrap()
+        .run(&mut &b"\n"[..], &mut output)
+        .unwrap();
+    assert_eq!(output, b"answer: \n");
+
+    let mut output = Vec::new();
+    let error = check("ask for a number as answer")
+        .unwrap()
+        .run(&mut &b"wrong\n"[..], &mut output)
+        .unwrap_err();
+    assert!(error.contains("Line 1: Input ended."));
+    assert!(error.contains("Steps completed: 0."));
+    let output = String::from_utf8(output).unwrap();
+    assert!(output.contains("Enter a whole number"));
+    assert_eq!(output.matches("answer: ").count(), 2);
+}
+
+#[test]
+fn failed_input_read_reports_an_error_after_flushing_the_prompt() {
+    use std::cell::Cell;
+    use std::io::{self, BufRead, Read};
+
+    struct FailedInput(Cell<usize>);
+
+    impl Read for FailedInput {
+        fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+            Err(io::Error::other("read failed"))
+        }
+    }
+
+    impl BufRead for FailedInput {
+        fn fill_buf(&mut self) -> io::Result<&[u8]> {
+            self.0.set(self.0.get() + 1);
+            Err(io::Error::other("read failed"))
+        }
+
+        fn consume(&mut self, _: usize) {}
+    }
+
+    let mut input = FailedInput(Cell::new(0));
+    let mut output = Vec::new();
+    let error = check("ask for text as name\nshow name")
+        .unwrap()
+        .run(&mut input, &mut output)
+        .unwrap_err();
+    assert_eq!(input.0.get(), 1);
+    assert_eq!(output, b"name: ");
+    assert!(error.contains("Line 1: Could not read the answer."));
+    assert!(error.contains("Steps completed: 0."));
+}
+
+#[test]
+fn failed_prompt_flush_does_not_attempt_to_read_input() {
+    use std::cell::Cell;
+    use std::io::{self, BufRead, Read, Write};
+
+    struct TrackedInput {
+        reads: Cell<usize>,
+    }
+
+    impl Read for TrackedInput {
+        fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+            self.reads.set(self.reads.get() + 1);
+            Ok(0)
+        }
+    }
+
+    impl BufRead for TrackedInput {
+        fn fill_buf(&mut self) -> io::Result<&[u8]> {
+            self.reads.set(self.reads.get() + 1);
+            Ok(&[])
+        }
+
+        fn consume(&mut self, _: usize) {}
+    }
+
+    struct FlushFailure(Vec<u8>);
+
+    impl Write for FlushFailure {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            self.0.extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Err(io::Error::new(io::ErrorKind::BrokenPipe, "flush failed"))
+        }
+    }
+
+    let mut input = TrackedInput {
+        reads: Cell::new(0),
+    };
+    let mut output = FlushFailure(Vec::new());
+    let error = check("ask for text as name")
+        .unwrap()
+        .run(&mut input, &mut output)
+        .unwrap_err();
+    assert_eq!(input.reads.get(), 0);
+    assert_eq!(output.0, b"name: ");
+    assert!(error.contains("Line 1: Could not show the result."));
+}
+
+#[test]
+fn output_failure_after_a_successful_step_prevents_the_next_input_request() {
+    use std::cell::Cell;
+    use std::io::{self, BufRead, Read, Write};
+
+    struct NoRead(Cell<usize>);
+
+    impl Read for NoRead {
+        fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+            self.0.set(self.0.get() + 1);
+            Ok(0)
+        }
+    }
+
+    impl BufRead for NoRead {
+        fn fill_buf(&mut self) -> io::Result<&[u8]> {
+            self.0.set(self.0.get() + 1);
+            Ok(&[])
+        }
+
+        fn consume(&mut self, _: usize) {}
+    }
+
+    struct FailsAfterPrefix {
+        bytes: Vec<u8>,
+        remaining: usize,
+    }
+
+    impl Write for FailsAfterPrefix {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            if self.remaining == 0 {
+                return Err(io::Error::new(io::ErrorKind::BrokenPipe, "closed"));
+            }
+            let written = bytes.len().min(self.remaining);
+            self.bytes.extend_from_slice(&bytes[..written]);
+            self.remaining -= written;
+            Ok(written)
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    let mut input = NoRead(Cell::new(0));
+    let mut output = FailsAfterPrefix {
+        bytes: Vec::new(),
+        remaining: 7,
+    };
+    let error = check("show \"before\"\nask for text as name\nshow \"after\"")
+        .unwrap()
+        .run(&mut input, &mut output)
+        .unwrap_err();
+    assert_eq!(output.bytes, b"before\n");
+    assert_eq!(input.0.get(), 0);
+    assert!(error.contains("Line 2: Could not show the result."));
+    assert!(error.contains("Steps completed: 1."));
+}

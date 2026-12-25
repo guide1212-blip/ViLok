@@ -39,7 +39,9 @@ The first command runs the quiz. The second checks the shopping program without 
 Open [quiz.vilok](examples/quiz.vilok) in a text editor. Change the question, the correct answer and the hint. Save it, then run `cargo run -- run examples/quiz.vilok`. The built-in demo stays the same until you rebuild it.
 
 - [One-page guide](docs/guide.md) for people and AI assistants
+- [AI quickstart](docs/ai-quickstart.md) for writing and checking a first program
 - [Adding two prices](examples/price.vilok) and [adding a basket of prices](examples/shopping.vilok)
+- [Reading-minutes tracker](examples/reading.vilok)
 - [Project state](docs/state.md) and [design decisions](docs/decisions.md)
 - [Browser playground](playground/README.md), [local website](website/README.md) and [experimental editor support](editors/vscode/README.md)
 

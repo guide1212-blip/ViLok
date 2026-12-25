@@ -1,0 +1,10 @@
+show "How many weeks will you save?"
+ask for a number as weeks
+set total to 0
+repeat weeks times
+    show "Enter this week's deposit in whole dollars."
+    ask for a number as deposit
+    set total to total + deposit
+end repeat
+show "Savings in whole dollars:"
+show total
