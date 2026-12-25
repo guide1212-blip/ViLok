@@ -8,6 +8,16 @@ Read the issue, latest comments and linked pull requests. Pick an unclaimed **Re
 
 Read [state](docs/state.md), [decisions](docs/decisions.md) and [the language guide](docs/guide.md). New syntax, permissions and licensing need Sajid's decision.
 
+## Winter of Code Social 2026
+
+ViLok is a participating Winter of Code Social (WOCS) project. [Register for the program](https://woc.codesocial.tech/) if you want your eligible contributions to count, and use the [ViLok project forum](https://discord.com/channels/1049667734025289729/1563949381114400789/threads/1586159559808913535) for questions, coordination and feedback. Contributions outside WOCS are welcome too.
+
+Start with the open [level 1 issues](https://github.com/sazid63/ViLok/labels/level%201) or [level 2 issues](https://github.com/sazid63/ViLok/labels/level%202). Level 1 is beginner-friendly, level 2 is intermediate, and level 3 is advanced. Read the issue and ask for assignment before starting; do not pick up someone else's work without coordinating.
+
+For a WOCS submission, explain the actual change, link the assigned issue, and include the checks you ran. A maintainer will verify registration/eligibility and apply `wocs` and exactly one matching `level 1`, `level 2` or `level 3` label before merging an eligible PR. Labels and merges must reflect real reviewed work; do not add them to old PRs, create duplicate or trivial contributions for points, or use additional accounts to collect credit. A maintainer must review the work and make the merge decision; automated checks are not a substitute for review.
+
+**AI assistance:** AI-assisted contributions are welcome when explicitly disclosed in the PR. Understand the entire diff, explain the reasoning and any limitations, run the appropriate tests, and respond to review feedback yourself. Do not submit unattended AI-generated changes, secrets, or content you cannot verify. New syntax, permissions and dependencies still require the project maintainer's decision. Keep discussion in the public issue, PR or project forum so beginners can learn from it.
+
 ## Run it locally
 
 Install [Rust](https://rustup.rs/) and Git. Fork the repository on GitHub if you cannot push branches here. Clone your fork in place of the URL below. Replace 123 and the short name with your issue number and task.
