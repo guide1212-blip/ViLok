@@ -13,6 +13,16 @@ These notes record what was measured and tested on the merged host budget layer 
 | Default deny, typed operations, create versus overwrite, both ends of moves, per-action approval and same-scope batches, approval expiry, unattended refusal, script input cannot approve, path traversal, sibling prefix, case and Unicode, Windows device/UNC/ADS names, symlinks, junctions, links loops, directory swap and file change races, refusal keeps files | `src/permission/tests.rs` |
 | Malformed source, unmatched quotes, mixed signs, deep blocks and brackets, overflow, negative repeat, output growth and retry exits | existing `src/engine/tests.rs`, `tests/diagnostics.rs`, plus budget tests above |
 
+## Isolated read-only capability proof
+
+The proof is separate from the public interpreter and does not change its language, host budgets or dependencies. The root `cargo test --locked` run passed **166 tests** with **1 ignored manual benchmark** (109 library, 13 budgets, 6 CLI, 12 diagnostics, 9 examples, 4 security CLI and 13 web). The isolated proof package passed **14 tests**: 5 protocol-model, 1 cap-std capability-directory, and 8 Linux-native tests.
+
+Native file-system evidence is from Linux x86_64, kernel `6.12.121-adc.1`, Rust `1.100.1`. Only disposable temporary roots and synthetic sentinel files were accessed. The native tests include positive in-root reads, sibling-prefix rejection, path-form rejection, symlink and hard-link refusal, and barrier-coordinated root/descendant replacement. No native Windows/macOS or real mount fixture ran; those are **unverified**, not passed. The proof's read limit is local to the prototype and does not change ViLok's host budget defaults.
+
+The pinned cap-std 4.0.3 comparison built release examples at 508,280 bytes versus 476,600 bytes for the minimal Linux openat2 example (+31,680 bytes, 6.6%). The lock includes 21 external crates across targets (14 active on Linux x86_64); the minimal proof's normal dependency graph has zero external crates. The candidate follows in-root symlinks and is not a drop-in match for ViLok's stricter policy. No Rust advisory scanner or GitHub advisory-database tool was available, so dependency advisories remain **unverified**.
+
+Additional requested checks passed: release build, WASM check and release build, and the frozen CLI acceptance suite (**72/72**: names/notes 21, integer maths 22, text joining 8, comparisons 21). The full design, limitations and read-first go/no-go criteria are in [read-only capability proof](design/read-only-capability-proof.md).
+
 The permission tests use only an in-memory `SimFs`. They do not touch real files, secrets, the network, the shell or production data.
 
 ## Original 0.2 branch measurements (Windows, 2026-12-26)
@@ -32,7 +42,7 @@ Machine: Windows 10 build 26300, AMD64, 12 logical CPUs, Rust 1.99.1, Node 24.19
 
 After integrating the 0.3 grammar and Rust web builder, the original benchmark rows above are historical, not measurements of this merged version. The joined-text update on `work/joined-text-budget` passed 147 Rust tests (90 library, 13 budgets, 6 CLI, 12 diagnostics, 9 examples, 4 security CLI, 13 web), format and Clippy (native and WASM). Rust web build and test commands passed, as described in the PR checks. No interactive browser run was performed.
 
-macOS and Linux were not run locally. GitHub Actions must verify them. The permission model has platform-specific simulated tests for all three systems, but no real OS file backend exists yet.
+The production interpreter still has no OS file backend. The separate Linux proof is limited to its disposable test roots; Windows and macOS native behavior is unverified. The permission model has platform-specific simulated tests for all three systems.
 
 ## Performance measurements
 

@@ -1,0 +1,13 @@
+[package]
+name = "vilok-read-only-capability-proof"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+
+[dev-dependencies]
+cap-std = "=4.0.3"
+
+[[example]]
+name = "cap_std_size"
+path = "examples/cap_std_size.rs"

@@ -81,8 +81,9 @@ The next safety step is the permission model in `src/permission.rs`. It is teste
 | Check mode reads answers | Input box has text while pressing Check | Check ignores the answer box, never encodes it and never prompts |
 | Lexical path escape | `../Secrets/key.txt`, `/etc/passwd`, `C:/Windows`, `\\server\share`, `file:stream` | Rejected by the simulated path parser |
 | Sibling prefix mistake | Grant for `Reports` used for `Reports-old` | Scope check compares path components of the resolved target, never string prefixes |
-| Case or Unicode alias | Different case on Windows or macOS; decomposed `Café` | Resolved canonical components are compared with platform case rules; combining marks and direction controls are refused as uncertain Unicode |
-| Symlink or junction escape | Link inside `Downloads` pointing to another folder | Simulation follows links, checks the real target's components against the grant, refuses loops, dangling links, device or UNC targets |
+| Case or Unicode alias | Different case on Windows or macOS; decomposed `Café` | The simulation models Windows as case-folded and macOS/Linux as exact-case; combining marks and direction controls are refused. Real macOS volume semantics remain unverified. |
+| Symlink or junction escape | Link inside `Downloads` pointing to another folder, including a link to a file still inside the grant | Simulation rejects every symlink and junction without following it; the Linux proof uses `openat2` no-symlink resolution |
+| Mount or hard-link alias | A descendant crosses a mounted volume or names a multiply-linked file | Simulation refuses modeled mount points and hard-linked files; native Linux hard links with an outside sentinel are refused by link-count checks; native mount behavior is unverified |
 | Move only partly approved | Source approved, destination outside grant | A move grant must cover both resolved ends |
 | Move replaces a file | Move over an existing destination | Move alone is refused; it also needs Change and a risky-step confirmation; refusal keeps both files |
 | Create overwrites | Create at an existing name | Refused even with a Create grant; replacing uses Change and a prompt |
@@ -98,12 +99,12 @@ The current module resolves **simulated** paths. No real file handle is opened. 
 
 | Platform | Required checks |
 | --- | --- |
-| Windows | Anchored handles under an approved root; reject other drives, UNC and device paths, alternate data streams, reserved names, trailing dots or spaces; recheck junctions; treat a new drive as its own explicit root |
-| macOS | Follow the actual volume and link targets; respect volume case and Unicode normalization; reject links or mounts to unapproved volumes; recheck after prompts |
-| Linux | Open with directory-relative handles where possible; reject links and mount crossings outside the grant; detect a directory renamed or replaced while a prompt is open |
+| Windows | Anchored handles under an approved root; reject other drives, UNC and device paths, alternate data streams, reserved names, trailing dots or spaces, and all reparse points; treat a new drive as its own explicit root |
+| macOS | Reject symlinks and mount crossings; respect volume case and Unicode normalization; recheck after prompts |
+| Linux | Use directory-relative handles; reject all symlinks and mount crossings; detect a directory renamed or replaced while a prompt is open |
 | All | Resolve actual targets not strings; allow only regular files for file reads and writes; stop on uncertainty instead of falling back; check no file changed on every refusal |
 
-The simulation tests prove the policy and refusal order first. The OS handle backend is still a design and implementation task. File, website, secret and shell commands remain disabled.
+The simulation tests prove policy decisions, not real containment. An isolated [read-only capability proof](read-only-capability-proof.md) demonstrates limited Linux `openat2` behavior but has no prompt or interpreter integration; Windows/macOS native behavior and Linux mount fixtures remain unverified. File, website, secret and shell commands remain disabled.
 
 ## Limits supported now and future work
 
