@@ -14,9 +14,11 @@ Use the [ViLok board](https://github.com/users/sazid63/projects/2/views/1) and l
 - See [the current guide](guide.md), [the quiz](../examples/quiz.vilok), [the shopping total](../examples/shopping.vilok) and [the discount example](../examples/discount.vilok). These examples run. The older Claude draft covers more features.
 - The [playground](../playground/README.md) runs the same Rust interpreter as WebAssembly in a worker. Enter answers in **Input lines** before pressing Run. The browser caps output at 256 KiB. Lessons, examples, AI prompt, tokenization, auto-indent, and browser editor and worker logic live in Rust (`src/web/` and `web-ui/`). Generated JavaScript bindings and tiny initialization bootstraps are build output only; no hand-written JavaScript application source is tracked.
 - The [website](../website/README.md) and playground build/test/serve tooling is written in Rust (`cargo run --bin vilok-web -- ...`) with no Node.js requirement. The [installation guide](installation.md) covers Windows and Unix packaging. The [experimental editor extension](../editors/vscode/README.md) includes highlighting and 12 snippets. A merged build does not establish that a release or live site has been published.
-- The Rust suite has 83 tests (43 engine, 6 CLI, 12 diagnostics, 9 example, 11 web integration and 2 local-server tests). GitHub Actions checks Rust on Windows, macOS and Linux. Run the [browser checks](../CONTRIBUTING.md#browser-checks) separately.
+- The Rust suite includes engine, CLI, diagnostics, examples, web, host budget and simulated permission-policy tests. GitHub Actions checks Rust on Windows, macOS and Linux. Run the [browser checks](../CONTRIBUTING.md#browser-checks) separately.
 - [specification.md](specification.md) describes exactly what the 0.3 rules do. Proposals for the rest of the language are in [design/](design/README.md).
 - Scripts cannot access files, websites, secrets or the shell. Only the runner reads the program selected by the user.
+
+- The merged host budget layer bounds source, one answer, all answers and output, and an isolated default-deny permission model is tested with a simulated file system. Real file commands remain disabled. See the [threat model](design/threat-model.md) and [security testing notes](security-testing.md).
 
 ## Waiting on Sajid
 

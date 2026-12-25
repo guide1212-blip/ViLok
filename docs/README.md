@@ -29,6 +29,8 @@ Find the right guide for what you are doing.
 - [0.3 model patch diagnostic](benchmarks/vilok-0.3-patch-evaluation/README.md) - frozen baseline, acceptance harness, verified applicability results and limitations.
 - [Contributor guide](../CONTRIBUTING.md) — local setup, checks, and pull request workflow.
 - [Release checklist](release-checklist.md) — metrics, security review, packaging, and release notes template.
+- [Security testing](security-testing.md) — budgets, permission policy tests, measured performance and limitations.
+- [Threat model](design/threat-model.md) — what is protected now, trust boundaries and path safety rules.
 - [AI contributor rules](../AGENTS.md) — shared workflow for coding assistants.
 
 ## Editor users

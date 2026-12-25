@@ -1,5 +1,6 @@
 use std::io::{self, Cursor, Write};
 
+use crate::budget::{self, Budgets};
 use crate::engine;
 
 /// Browser-side cap to prevent excessive output from overwhelming the UI.
@@ -65,7 +66,8 @@ pub struct PlayResult {
 
 /// Check and run source with predefined input under an output byte cap.
 pub fn run(source: &str, input: &str, limit: usize) -> PlayResult {
-    let program = match engine::check(source) {
+    let budgets = Budgets::default();
+    let program = match engine::check_with_budgets(source, &budgets) {
         Ok(program) => program,
         Err(message) => {
             return PlayResult {
@@ -75,9 +77,29 @@ pub fn run(source: &str, input: &str, limit: usize) -> PlayResult {
             };
         }
     };
+    run_checked(&program, input.as_bytes(), limit, &budgets)
+}
+
+/// Execute a checked program with the same input and output bounds as WASM.
+pub(crate) fn run_checked(
+    program: &engine::Program<'_>,
+    input: &[u8],
+    limit: usize,
+    budgets: &Budgets,
+) -> PlayResult {
+    if input.len() > budgets.total_input_bytes {
+        return PlayResult {
+            ok: false,
+            output: Vec::new(),
+            message: format!(
+                "Answers are larger than {} in total. Use fewer or shorter answers.",
+                budget::format_bytes(budgets.total_input_bytes)
+            ),
+        };
+    }
     let mut writer = CappedWriter::new(limit);
-    let mut reader = Cursor::new(input.as_bytes());
-    match program.run(&mut reader, &mut writer) {
+    let mut reader = Cursor::new(input);
+    match program.run_with_budgets(&mut reader, &mut writer, budgets) {
         Ok(()) => PlayResult {
             ok: true,
             output: writer.into_bytes(),

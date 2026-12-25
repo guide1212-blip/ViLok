@@ -1,11 +1,12 @@
 use js_sys::{JsString, Reflect};
+use vilok::budget::{
+    Budgets, DEFAULT_ANSWER_BYTES as ANSWER_LIMIT, DEFAULT_SOURCE_BYTES as SOURCE_LIMIT,
+    DEFAULT_TOTAL_INPUT_BYTES as TOTAL_LIMIT, validate_source_len,
+};
 use wasm_bindgen::{JsCast, JsValue};
 
 // Adjustable host profile defaults proposed in the separate budget work.
 // These are not ViLok language-wide limits.
-const SOURCE_LIMIT: usize = 1024 * 1024;
-const TOTAL_LIMIT: usize = 1024 * 1024;
-const ANSWER_LIMIT: usize = 64 * 1024;
 const SOURCE_ERROR: &str =
     "This program is larger than 1 MiB. Shorten it and try again. No steps ran.";
 const TOTAL_ERROR: &str = "Answers are larger than 1 MiB in total. Use fewer or shorter answers.";
@@ -70,7 +71,7 @@ fn measure(text: &JsString, max: usize, answer: bool) -> Result<(), &'static str
 pub fn source(text: &JsString) -> Result<String, &'static str> {
     measure(text, SOURCE_LIMIT, false)?;
     let value: String = text.as_string().ok_or(SOURCE_ERROR)?;
-    if value.len() > SOURCE_LIMIT {
+    if validate_source_len(value.len(), &Budgets::default()).is_err() {
         return Err(SOURCE_ERROR);
     }
     Ok(value)

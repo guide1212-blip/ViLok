@@ -6,7 +6,7 @@ Design for [issue #5](https://github.com/sazid63/ViLok/issues/5). Sajid chose to
 
 - [The terminal](../../src/main.rs) uses `fs::read_to_string` before checking. A file can grow between checking its metadata and reading its contents. The [checker](../../src/engine/parser.rs) also holds words, steps and copies of name tables for nested choices.
 - [The runner](../../src/engine.rs) calls `read_line` into a new string for each attempt. One long line can allocate memory before validation. Accepted text can live on in shared strings. Repeated bad numbers cause more reads without advancing the step counter.
-- [The worker](../../playground/src/worker.js) encodes the whole program and supplied answers, copies them into WebAssembly and [Rust](../../src/wasm.rs) copies them again. The browser's 256 KiB output cap covers output only. Neither the 32-level nesting guard nor the step limit bounds input memory.
+- [The Rust browser ingress](../../web-ui/src/ingress.rs) now measures host string UTF-8 bytes before allocating a Rust string, with shared host-budget defaults and a separate worker-side check. [The legacy raw WASM entry point](../../src/wasm.rs) also checks input lengths. The browser retains its 256 KiB output cap. Neither the 32-level nesting guard nor the step limit alone bounds input memory.
 
 ## Configurable runner budgets
 

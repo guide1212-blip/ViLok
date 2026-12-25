@@ -1,6 +1,6 @@
 use crate::dom::{field, number, string};
 use crate::ingress;
-use vilok::{engine, web::play};
+use vilok::{budget::Budgets, engine, web::play};
 use wasm_bindgen::{JsCast, prelude::*};
 use web_sys::{DedicatedWorkerGlobalScope, MessageEvent};
 
@@ -15,7 +15,7 @@ pub fn start(scope: DedicatedWorkerGlobalScope) -> Result<(), JsValue> {
         let (ok, output, message) = match ingress::source(&ingress::get_text(&data, "source")) {
             Err(message) => (false, String::new(), message.into()),
             Ok(source) => match action.as_str() {
-                "check" => match engine::check(&source) {
+                "check" => match engine::check_with_budgets(&source, &Budgets::default()) {
                     Ok(_) => (true, String::new(), "Check passed. No steps ran.".into()),
                     Err(msg) => (false, String::new(), msg),
                 },

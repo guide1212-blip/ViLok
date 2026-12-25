@@ -13,6 +13,7 @@ Everything in this folder is a **proposal** waiting for Sajid, except what [deci
 | --- | --- |
 | [Language consistency](language-consistency.md) | Where today's wording and earlier proposals disagree, and fixes |
 | [Input sizes](input-limits.md) | Configurable budgets, UTF-8 and oversized answers |
+| [Threat model](threat-model.md) | Assets, trust boundaries, enforced limits and path safety before file commands |
 | [Arithmetic](arithmetic.md) | Approved operations, rounding, money and zero divisors |
 | [Data model](data-model.md) | Numbers, text, yes/no, lists, records |
 | [Program structure](program-structure.md) | Notes, tasks, private names, several files, add-ons |

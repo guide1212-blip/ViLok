@@ -30,6 +30,7 @@ For an existing checkout, check `git status -sb` first. Begin new work from up-t
 | examples and docs/guide.md | Programs beginners can run |
 | src/lib.rs, src/wasm.rs and src/web/ | Shared engine, WebAssembly entry points, playground content/highlighter, markdown renderer, website builder and local servers |
 | src/bin/vilok-web.rs | Build, test and preview commands for playground and website |
+| src/budget.rs and src/permission.rs | Host budgets, bounded reading and the simulated permission policy |
 | web-ui/ | Browser editor, site interactions and worker, compiled from Rust using pinned browser bindings |
 | playground/ and website/ | Styles, assets and static site shell; generated JS/WASM is not tracked |
 | editors/vscode/ and scripts/ | Editor support and packaging tools |
