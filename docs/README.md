@@ -26,6 +26,7 @@ Find the right guide for what you are doing.
 ## Contributors and release maintainers
 - [Developer portal](../website/README.md) — generate the static website and preview the embedded playground.
 - [Approved 0.3 build plan](design/build-0.3.md) — planned grammar and implementation order.
+- [0.3 model patch diagnostic](benchmarks/vilok-0.3-patch-evaluation/README.md) - frozen baseline, acceptance harness, verified applicability results and limitations.
 - [Contributor guide](../CONTRIBUTING.md) — local setup, checks, and pull request workflow.
 - [Release checklist](release-checklist.md) — metrics, security review, packaging, and release notes template.
 - [AI contributor rules](../AGENTS.md) — shared workflow for coding assistants.

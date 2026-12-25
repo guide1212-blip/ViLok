@@ -33,7 +33,7 @@ Check [open PRs](https://github.com/sazid63/ViLok/pulls) and the latest session 
 
 - Settle decimal storage and display formatting with Sajid, then implement `/`, decimals and `round x to 2 places` from the [decided arithmetic rules](design/arithmetic.md).
 - Measure the [input budget test profile](design/input-limits.md) before choosing runner defaults. No fixed language-wide input size was adopted.
-- Before release, add the license text and Cargo metadata for the [recorded license choice](decisions.md#project-license). Follow the [release checklist](release-checklist.md).
+- Before release, verify that the [license text](../LICENSE) and Cargo metadata are included in release packages. Follow the [release checklist](release-checklist.md).
 - Try the quiz and shopping program with first-time users. Check whether they can change the question and fix a mistake using the error message.
 - Lists are still a proposal. Build and test the [five file permissions](design/permission-language.md) from question 12 before enabling file commands. Internet access also needs separate checks. Simple windows are still planned.
 

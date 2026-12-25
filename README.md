@@ -56,4 +56,4 @@ Run `cargo build --release --locked` to create `target/release/vilok` (`vilok.ex
 
 ## License
 
-The project owner chose [GPL-3.0-or-later for ViLok](docs/decisions.md#project-license). Programs you write in ViLok belong to you. The license file and Cargo metadata are still pending.
+ViLok is licensed under [GPL-3.0-or-later](LICENSE), as recorded in [the project decision](docs/decisions.md#project-license). Programs you write in ViLok belong to you.
