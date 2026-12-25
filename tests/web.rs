@@ -452,3 +452,45 @@ fn site_verifier_rejects_broken_links_trackers_and_non_playground_wasm() {
 
     cleanup(&work);
 }
+
+#[test]
+fn playground_host_budgets_reject_oversized_batches_and_recover() {
+    use vilok::budget::Budgets;
+
+    let budgets = Budgets::default();
+    assert_eq!(budgets.source_bytes, 1_048_576);
+    assert_eq!(budgets.answer_bytes, 65_536);
+    assert_eq!(budgets.total_input_bytes, 1_048_576);
+    let source = "show \"ok\"";
+    let too_large = " ".repeat(budgets.source_bytes + 1);
+    let result = run(&too_large, "");
+    assert!(!result.ok);
+    assert!(result.output.is_empty());
+    assert!(result.message.contains("larger than 1 MiB"));
+    assert!(result.message.contains("No steps ran"));
+
+    let batch = "a".repeat(budgets.total_input_bytes + 1);
+    let result = run(source, &batch);
+    assert!(!result.ok);
+    assert!(result.output.is_empty());
+    assert!(
+        result
+            .message
+            .contains("Answers are larger than 1 MiB in total")
+    );
+
+    let too_long = format!("{}\n", "a".repeat(budgets.answer_bytes + 1));
+    let result = run("ask for text as name\nshow \"after\"", &too_long);
+    assert!(!result.ok);
+    assert_eq!(result.output, b"name: ");
+    assert!(result.message.contains("This answer is longer than 64 KiB"));
+
+    let exact = format!("{}\r\n", "\u{e9}".repeat(budgets.answer_bytes / 2));
+    let result = run("ask for text as name\nshow \"ok\"", &exact);
+    assert!(result.ok, "{}", result.message);
+    assert!(String::from_utf8(result.output).unwrap().ends_with("ok\n"));
+
+    let result = run(source, "");
+    assert!(result.ok);
+    assert_eq!(result.output, b"ok\n");
+}

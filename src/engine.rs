@@ -1,5 +1,6 @@
 mod parser;
-pub use parser::check;
+
+use crate::budget::{self, AnswerError, AnswerReader, Budgets, LimitedWriter};
 
 use std::collections::HashMap;
 use std::io::{BufRead, Write};
@@ -200,8 +201,8 @@ fn whole(text: &str) -> Option<i64> {
 
 struct Run<'a, 'io> {
     values: Values<'a>,
-    input: &'io mut dyn BufRead,
-    output: &'io mut dyn Write,
+    reader: AnswerReader<'io>,
+    output: LimitedWriter<'io>,
     started: usize,
     completed: usize,
 }
@@ -209,33 +210,64 @@ struct Run<'a, 'io> {
 const WRITE_ERROR: &str = "Could not show the result. Check that your terminal is open.";
 
 impl<'a> Run<'a, '_> {
-    fn ask(&mut self, name: &str, kind: Kind) -> Result<Value, &'static str> {
-        loop {
-            write!(self.output, "{name}: ")
-                .and_then(|_| self.output.flush())
-                .map_err(|_| WRITE_ERROR)?;
-            let mut answer = String::new();
-            if self
-                .input
-                .read_line(&mut answer)
-                .map_err(|_| "Could not read the answer. Try typing it again.")?
-                == 0
-            {
-                return Err("Input ended. Run again and answer the question.");
+    fn write_error(&self) -> String {
+        if self.output.reached() {
+            format!(
+                "This run showed more than {} of output. Try fewer repeats or shorter output.",
+                budget::format_bytes(self.output.limit())
+            )
+        } else {
+            WRITE_ERROR.to_string()
+        }
+    }
+
+    fn answer_error(error: AnswerError) -> String {
+        match error {
+            AnswerError::EndOfInput => {
+                "Input ended. Run again and answer the question.".to_string()
             }
-            let text = answer.trim_end_matches(['\r', '\n']);
+            AnswerError::TooLong { limit } => format!(
+                "This answer is longer than {}. Run again with a shorter answer.",
+                budget::format_bytes(limit)
+            ),
+            AnswerError::TotalExceeded { limit } => format!(
+                "Answers used more than {} in this run. Use fewer or shorter answers.",
+                budget::format_bytes(limit)
+            ),
+            AnswerError::InvalidUtf8 => {
+                "This answer is not valid UTF-8 text. Run again with a plain text answer."
+                    .to_string()
+            }
+            AnswerError::Io => "Could not read the answer. Try typing it again.".to_string(),
+            AnswerError::OutOfMemory => {
+                "Not enough memory to read the answer. Run again with a shorter answer.".to_string()
+            }
+        }
+    }
+
+    fn ask(&mut self, name: &str, kind: Kind) -> Result<Value, String> {
+        loop {
+            if write!(self.output, "{name}: ")
+                .and_then(|_| self.output.flush())
+                .is_err()
+            {
+                return Err(self.write_error());
+            }
+            let text = self.reader.read_answer().map_err(Self::answer_error)?;
             if kind == Kind::Text && !text.chars().any(char::is_control) {
-                return Ok(Value::Text(text.into()));
+                return Ok(Value::Text(text.as_str().into()));
             }
             if kind == Kind::Number {
                 if let Some(number) = whole(text.trim()) {
                     return Ok(Value::Number(number));
                 }
-                writeln!(self.output, "Enter a whole number, like 5 or -3.")
-            } else {
-                writeln!(self.output, "Enter plain text without control characters.")
+                if writeln!(self.output, "Enter a whole number, like 5 or -3.").is_err() {
+                    return Err(self.write_error());
+                }
+            } else if writeln!(self.output, "Enter plain text without control characters.").is_err()
+            {
+                return Err(self.write_error());
             }
-            .map_err(|_| WRITE_ERROR)?;
         }
     }
 
@@ -260,14 +292,18 @@ impl<'a> Run<'a, '_> {
                     self.values.insert(name, value);
                 }
                 Action::Show(expression) => {
-                    match expression.evaluate(&self.values).map_err(fail)? {
+                    let value = expression.evaluate(&self.values).map_err(fail)?;
+                    let wrote = match value {
                         Value::Text(text) => writeln!(self.output, "{text}"),
                         Value::Number(n) => writeln!(self.output, "{n}"),
+                    };
+                    if wrote.is_err() {
+                        let why = self.write_error();
+                        return Err(fail(&why));
                     }
-                    .map_err(|_| fail(WRITE_ERROR))?;
                 }
                 Action::Ask(name, kind) => {
-                    let answer = self.ask(name, *kind).map_err(fail)?;
+                    let answer = self.ask(name, *kind).map_err(|why| fail(&why))?;
                     self.values.insert(name, answer);
                 }
                 Action::If(condition, yes, no) => {
@@ -295,12 +331,38 @@ impl<'a> Run<'a, '_> {
     }
 }
 
+/// Checks a program with the default host budgets.
+pub fn check(source: &str) -> Result<Program<'_>, String> {
+    check_with_budgets(source, &Budgets::default())
+}
+
+/// Checks a program with explicit host budgets.
+///
+/// The length check runs before parsing, so an oversized source never runs.
+pub fn check_with_budgets<'a>(source: &'a str, budgets: &Budgets) -> Result<Program<'a>, String> {
+    budget::validate_source_len(source.len(), budgets)?;
+    parser::check(source)
+}
+
 impl<'a> Program<'a> {
+    /// Runs a checked program with the default host budgets.
     pub fn run(&self, input: &mut dyn BufRead, output: &mut dyn Write) -> Result<(), String> {
+        self.run_with_budgets(input, output, &Budgets::default())
+    }
+
+    /// Runs a checked program with explicit host budgets.
+    ///
+    /// Counters start fresh on every call. The script cannot change them.
+    pub fn run_with_budgets<'io>(
+        &self,
+        input: &'io mut dyn BufRead,
+        output: &'io mut dyn Write,
+        budgets: &Budgets,
+    ) -> Result<(), String> {
         let mut run = Run {
             values: Values::new(),
-            input,
-            output,
+            reader: AnswerReader::new(input, budgets),
+            output: LimitedWriter::new(output, budgets.output_bytes),
             started: 0,
             completed: 0,
         };

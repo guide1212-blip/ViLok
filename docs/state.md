@@ -18,6 +18,8 @@ Use the [ViLok board](https://github.com/users/sazid63/projects/2/views/1) and l
 - [specification.md](specification.md) describes exactly what the 0.3 rules do. Proposals for the rest of the language are in [design/](design/README.md).
 - Scripts cannot access files, websites, secrets or the shell. Only the runner reads the program selected by the user.
 
+- On branch `work/host-budget-permissions` (not merged), the host budget layer bounds source, one answer, all answers and output, and an isolated default-deny permission model is tested with a simulated file system. Real file commands remain disabled. See the [threat model](design/threat-model.md) and [security testing notes](security-testing.md).
+
 ## Waiting on Sajid
 
 - The remaining version 1 wording, including site and secret permissions, file types and windows. The original [command draft](https://claude.ai/artifact/8jsLoR9ZGT3yhFmfWFFcMq) and four proposed programs are separate from this preview. The original draft files were stored in the Claude project under vilok-v1.

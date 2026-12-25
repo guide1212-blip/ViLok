@@ -231,6 +231,7 @@ function readResult(exports) {
 function tokenizeLine(line) {
   if (!wasm) return [{ type: "plain", text: line }];
   const buf = writeUtf8(wasm, line);
+  if (!buf) return [{ type: "plain", text: line }];
   try {
     wasm.vilok_tokenize_line(buf.ptr, buf.len);
     return JSON.parse(readResult(wasm)).map(([type, text]) => ({ type, text }));
@@ -244,6 +245,7 @@ function tokenizeLine(line) {
 function shouldIndentLine(line) {
   if (!wasm) return false;
   const buf = writeUtf8(wasm, line);
+  if (!buf) return false;
   try {
     return wasm.vilok_should_indent(buf.ptr, buf.len) === 1;
   } finally {
