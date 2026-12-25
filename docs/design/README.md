@@ -20,6 +20,7 @@ Everything in this folder is a **proposal** waiting for Sajid, except what [deci
 | [Bounded records](bounded-records.md) | Experimental internal record API, fixed and flexible layouts, resource limits |
 | [Program structure](program-structure.md) | Notes, tasks, private names, several files, add-ons |
 | [Error handling](error-handling.md) | Message shape, `try` / `otherwise`, when to retry |
+| [Structured failure](structured-failure.md) | Failure classes, `try`/`otherwise` semantics and the engine-integration path |
 | [Permission language](permission-language.md) | `allow` lines, approval screens, risky steps |
 | [Desktop apps](desktop-apps.md) | Windows, boxes, buttons, `when` |
 | [AI generation rules](ai-generation-rules.md) | Rules, common mistakes and evaluation tasks for AI-written ViLok |
