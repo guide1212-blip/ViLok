@@ -115,7 +115,7 @@ show moved
 - Date: 2026-12-26
 - Decision: The repository owner recorded `GPL-3.0-or-later` for ViLok in [issue #8](https://github.com/sazid63/ViLok/issues/8#issuecomment-8074646840). Programs written in ViLok belong to their authors.
 - Why: This settles the version of the original GPL choice and distinguishes ViLok from the programs people create with it.
-- What remains: Add the matching license text and Cargo metadata before release. This entry records the choice only.
+- Implementation: The [license text](../LICENSE) and Cargo package metadata record this choice. Verify that release packages carry the license before distribution.
 
 ## Open questions
 

@@ -41,7 +41,7 @@ Website and playground QA has a separate worktree on `work/website-quality-and-p
 
 - Review pending engine patches before implementing the [approved 0.3 plan](design/build-0.3.md). Start with names and notes, then arithmetic and brackets, text joining with `with`, then comparisons and conditions. Update the guide and tests as each part lands.
 - Measure the [input budget test profile](design/input-limits.md) before choosing runner defaults. No fixed language-wide input size was adopted.
-- Before release, add the license text and Cargo metadata for the [recorded license choice](decisions.md#project-license). Follow the [release checklist](release-checklist.md).
+- Before release, verify that the [license text](../LICENSE) and Cargo metadata are included in release packages. Follow the [release checklist](release-checklist.md).
 - Try the quiz and shopping program with first-time users. Check whether they can change the question and fix a mistake using the error message.
 - Settle decimal storage and formatting before implementing division after 0.3. Lists are still a proposal.
 - Build and test the [five file permissions](design/permission-language.md) from question 12 before enabling file commands. Internet access also needs separate checks. Simple windows are still planned.
