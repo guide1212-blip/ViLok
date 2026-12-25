@@ -512,8 +512,69 @@
       }
     },
     "claude-opus-5.5": {
-      "status": "errored",
-      "reason": "Provider rejected estimated maximum cost reservation (insufficient quota); no candidate scored."
+      "status": "partial_completion_provider_error",
+      "initial_attempt": "Provider quota reservation denied before scoring.",
+      "scheduled_features": 4,
+      "completed_features": 3,
+      "provider_error_features": 1,
+      "strict_applicability_passed": 2,
+      "strict_applicability_total_scored": 3,
+      "strict_applicability_total_scheduled": 4,
+      "recount_applicability_passed": 2,
+      "recount_applicability_total_scored": 3,
+      "isolated_candidates_built": 1,
+      "designated_cli_passed": 8,
+      "designated_cli_total": 8,
+      "unassessed_cli_cases": 64,
+      "candidates": {
+        "names-notes": {
+          "strict_git_apply_check": false,
+          "strict_diagnostic": "Context mismatch in src/engine/parser.rs at line 41.",
+          "recount_git_apply_check": false
+        },
+        "integer-maths": {
+          "strict_git_apply_check": true,
+          "recount_git_apply_check": true,
+          "isolated_review": {
+            "build_succeeded": false,
+            "cargo_test_exit": 101,
+            "cargo_release_build_exit": 101,
+            "compiler_error": "E0282: type annotations needed for Option<_> at let mut op = None in parser.rs:133.",
+            "designated_cli_passed": null,
+            "designated_cli_total": 22
+          }
+        },
+        "text-joining": {
+          "strict_git_apply_check": true,
+          "recount_git_apply_check": true,
+          "isolated_review": {
+            "build_succeeded": true,
+            "cargo_tests_passed": 33,
+            "cargo_tests_total": 33,
+            "designated_cli_passed": 8,
+            "designated_cli_total": 8,
+            "extra_edge_checks": [
+              {
+                "name": "join named variable x with number",
+                "passed": true,
+                "exit": 0
+              },
+              {
+                "name": "repeated text growth stops with joined-text size diagnostic",
+                "passed": true,
+                "exit": 1
+              }
+            ]
+          }
+        },
+        "comparisons": {
+          "status": "provider_quota_error",
+          "strict_git_apply_check": null,
+          "recount_git_apply_check": null,
+          "reason": "Provider refused estimated maximum cost reservation before returning a patch."
+        }
+      },
+      "merge_readiness": "Not assessed; no candidate integrated."
     },
     "gpt-6.3-astra": {
       "status": "completed",
