@@ -20,6 +20,13 @@ Use the [ViLok board](https://github.com/users/sazid63/projects/2/views/1) and l
 
 - The merged host budget layer bounds source, one answer, all answers and output. A host limit for joined text values stops `with` from growing one value without bound. An exact decimal module (`src/decimal.rs`) is merged and tested but not yet connected to the language. The default-deny permission model remains a simulation; PR #41 adds an isolated [read-only capability proof](design/read-only-capability-proof.md) with reference-protocol tests and Linux-only native experiments. Real file commands remain disabled, and the public interpreter is not sandboxed for filesystem access. The experimental bounded list core (`src/list.rs`) with a shared run budget was merged in PR #40, next to the [bounded-lists RFC](design/bounded-lists.md) and its open choices for Sajid. See the [threat model](design/threat-model.md) and [security testing notes](security-testing.md).
 
+- The experimental bounded record foundation is under branch
+  `work/bounded-record-foundation`, separate from OpenCode's structured
+  failure work and PR #42's bounded task foundation. It is not parser or
+  language syntax. Its fixed and flexible layouts, text and field limits,
+  exact-decimal values and shared run accounting are documented in
+  [bounded-records.md](design/bounded-records.md).
+
 ## Waiting on Sajid
 
 - The remaining version 1 wording, including site and secret permissions, file types and windows. The original [command draft](https://claude.ai/artifact/8jsLoR9ZGT3yhFmfWFFcMq) and four proposed programs are separate from this preview. The original draft files were stored in the Claude project under vilok-v1.

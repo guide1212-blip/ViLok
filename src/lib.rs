@@ -3,6 +3,7 @@ pub mod decimal;
 pub mod engine;
 pub mod list;
 pub mod permission;
+pub mod record;
 pub mod web;
 
 #[cfg(target_arch = "wasm32")]
