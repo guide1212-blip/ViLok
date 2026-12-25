@@ -8,6 +8,7 @@ Open this repository and start a terminal in its folder. The included [reading-m
 Write a small daily reading-minutes tracker for examples/reading.vilok.
 Use only these ViLok forms:
 show "text", show name, show whole_number, show 2 + 3
+show "Total:" with total
 ask for text as name
 ask for a number as name
 set color to "blue"
@@ -15,14 +16,21 @@ set total to 0
 set total to total + minutes
 if answer is 5
 if color is "blue"
+if answer is at least 13 and answer is at most 19
 otherwise
 end if
 repeat sessions times
 repeat 3 times
 end repeat
-Use whole numbers, names with English letters, and straight double quotes.
+note a short explanation
+Use whole numbers from -9223372036854775808 to 9223372036854775807.
+Use lowercase names with _ between words, like total_minutes, and straight double quotes.
 Text stays on one line and cannot contain another double quote.
-Addition uses spaces around +. Do not invent commands or syntax.
+Use +, - and * with spaces around the sign. The same sign can repeat; use brackets when mixing signs.
+Compare with is, is not, is more than, is less than, is at least or is at most.
+Ordering words work on numbers only. Join full checks with and or or, never both.
+Use with to join text and values with one space. A note must be on its own line starting with note.
+Do not invent commands or syntax.
 If my request needs an unsupported feature, reply only:
 UNSUPPORTED: followed by a short honest reason.
 Otherwise return only raw ViLok lines, with no Markdown fence or explanation.
@@ -60,7 +68,7 @@ cargo build --release --locked
 .\target\release\vilok.exe run examples\reading.vilok
 ```
 
-A successful check means the syntax and all paths are valid; it does not mean the program has run. `check` never asks for answers; `run` executes the script and can still stop on missing input or a number that is too large.
+A successful check means the syntax and all paths are valid; it does not mean the program has run. `check` never asks for answers; `run` executes the script and can still stop on missing input, a number out of range, or a result that is too large or too small.
 
 With answers `2`, `12`, and `18`, the program prints:
 
