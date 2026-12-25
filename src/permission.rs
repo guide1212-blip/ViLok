@@ -4,12 +4,179 @@
 //! secrets, the shell or the network. It proves default-deny behaviour and
 //! approval rules before any real file command is enabled.
 //!
+//! Strengthened invariants for the read-first proof:
+//! - Approval binds to frozen checked program bytes and the host configuration.
+//! - Scoped grants bind to the approved folder's object identity and mount,
+//!   and are revalidated after the prompt and before each action.
+//! - Symbolic links, junctions, reparse points, mount crossings and multiply
+//!   linked files fail closed. Ordinary in-root files remain readable.
+//! - Cancellation, end of prompt input and unattended runs all deny.
+//!
 //! Trusted host configuration and approvals are separate from script actions.
 //! A script can request grants, but it cannot approve them, widen them, pass
 //! them to another run, or make an approval last beyond its run.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
+
+/// SHA-256 identity of frozen checked program bytes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ProgramId {
+    len: usize,
+    sha256: [u8; 32],
+}
+
+impl ProgramId {
+    /// Length of the frozen program in bytes.
+    pub fn len(self) -> usize {
+        self.len
+    }
+
+    /// True when the frozen program has no bytes.
+    pub fn is_empty(self) -> bool {
+        self.len == 0
+    }
+
+    /// Raw SHA-256 digest of the frozen program bytes.
+    pub fn sha256(self) -> [u8; 32] {
+        self.sha256
+    }
+
+    /// Lowercase hexadecimal SHA-256 digest for prompts and logs.
+    pub fn hex(self) -> String {
+        let mut text = String::with_capacity(64);
+        for byte in self.sha256 {
+            use std::fmt::Write as _;
+            let _ = write!(text, "{byte:02x}");
+        }
+        text
+    }
+}
+
+/// Checked program bytes that cannot be changed during a run.
+///
+/// The host checks the program text, then freezes the exact bytes. Approval is
+/// bound to this value. Editing the source file or replacing it by name later
+/// cannot change the bytes already approved.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FrozenProgram {
+    bytes: Vec<u8>,
+    id: ProgramId,
+}
+
+impl FrozenProgram {
+    /// Freezes the exact bytes that the host checker accepted.
+    pub fn freeze(checked_bytes: Vec<u8>) -> Self {
+        let id = ProgramId {
+            len: checked_bytes.len(),
+            sha256: sha256(&checked_bytes),
+        };
+        Self {
+            bytes: checked_bytes,
+            id,
+        }
+    }
+
+    /// Identity shown on the approval screen and bound to the run.
+    pub fn id(&self) -> ProgramId {
+        self.id
+    }
+
+    /// The immutable checked bytes for this run.
+    pub fn bytes(&self) -> &[u8] {
+        &self.bytes
+    }
+}
+
+fn sha256(data: &[u8]) -> [u8; 32] {
+    const K: [u32; 64] = [
+        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4,
+        0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe,
+        0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f,
+        0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7,
+        0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc,
+        0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
+        0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116,
+        0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7,
+        0xc67178f2,
+    ];
+    let mut state: [u32; 8] = [
+        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
+        0x5be0cd19,
+    ];
+    fn compress(state: &mut [u32; 8], block: &[u8]) {
+        let mut w = [0u32; 64];
+        for (index, word) in w.iter_mut().take(16).enumerate() {
+            *word = u32::from_be_bytes([
+                block[index * 4],
+                block[index * 4 + 1],
+                block[index * 4 + 2],
+                block[index * 4 + 3],
+            ]);
+        }
+        for index in 16..64 {
+            let s0 = w[index - 15].rotate_right(7)
+                ^ w[index - 15].rotate_right(18)
+                ^ (w[index - 15] >> 3);
+            let s1 = w[index - 2].rotate_right(17)
+                ^ w[index - 2].rotate_right(19)
+                ^ (w[index - 2] >> 10);
+            w[index] = w[index - 16]
+                .wrapping_add(s0)
+                .wrapping_add(w[index - 7])
+                .wrapping_add(s1);
+        }
+        let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut h] = *state;
+        for index in 0..64 {
+            let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
+            let ch = (e & f) ^ ((!e) & g);
+            let temp1 = h
+                .wrapping_add(s1)
+                .wrapping_add(ch)
+                .wrapping_add(K[index])
+                .wrapping_add(w[index]);
+            let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
+            let maj = (a & b) ^ (a & c) ^ (b & c);
+            let temp2 = s0.wrapping_add(maj);
+            h = g;
+            g = f;
+            f = e;
+            e = d.wrapping_add(temp1);
+            d = c;
+            c = b;
+            b = a;
+            a = temp1.wrapping_add(temp2);
+        }
+        state[0] = state[0].wrapping_add(a);
+        state[1] = state[1].wrapping_add(b);
+        state[2] = state[2].wrapping_add(c);
+        state[3] = state[3].wrapping_add(d);
+        state[4] = state[4].wrapping_add(e);
+        state[5] = state[5].wrapping_add(f);
+        state[6] = state[6].wrapping_add(g);
+        state[7] = state[7].wrapping_add(h);
+    }
+    let (chunks, rest) = data.as_chunks::<64>();
+    for chunk in chunks {
+        compress(&mut state, chunk);
+    }
+    let mut block = [0u8; 64];
+    block[..rest.len()].copy_from_slice(rest);
+    block[rest.len()] = 0x80;
+    if rest.len() >= 56 {
+        compress(&mut state, &block);
+        block = [0u8; 64];
+    }
+    let bit_len = (data.len() as u64).wrapping_mul(8);
+    block[56..].copy_from_slice(&bit_len.to_be_bytes());
+    compress(&mut state, &block);
+    let mut out = [0u8; 32];
+    for (index, word) in state.iter().enumerate() {
+        out[index * 4..index * 4 + 4].copy_from_slice(&word.to_be_bytes());
+    }
+    out
+}
 
 /// One approved file operation. Each verb grants only its own action.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -81,6 +248,71 @@ impl HostConfig {
                 .collect(),
         }
     }
+
+    /// Rejects host roots that could widen scope through unsafe spelling.
+    pub fn validate(&self) -> Result<(), PermissionError> {
+        if self.home.is_empty() {
+            return Err(PermissionError::InvalidPath(
+                "The approved home root is empty.",
+            ));
+        }
+        validate_root(&self.home, self.platform)?;
+        let mut override_names = BTreeSet::new();
+        for (name, path) in &self.overrides {
+            let parts = parse_relative(name, self.platform)?;
+            if parts.len() != 1 {
+                return Err(PermissionError::InvalidPath(
+                    "An override name must be one folder name.",
+                ));
+            }
+            if !override_names.insert(self.platform.fold(&parts[0])) {
+                return Err(PermissionError::InvalidPath(
+                    "Override names must not differ only by case.",
+                ));
+            }
+            if path.is_empty() {
+                return Err(PermissionError::InvalidPath(
+                    "An approved root path is empty.",
+                ));
+            }
+            validate_root(path, self.platform)?;
+        }
+        Ok(())
+    }
+}
+
+fn is_drive_part(part: &str) -> bool {
+    let bytes = part.as_bytes();
+    bytes.len() == 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':'
+}
+
+fn validate_root(parts: &[String], platform: Platform) -> Result<(), PermissionError> {
+    for (index, part) in parts.iter().enumerate() {
+        if part.is_empty()
+            || part == "."
+            || part == ".."
+            || part.len() > 255
+            || part.contains(['/', '\\'])
+            || part.chars().any(char::is_control)
+            || part.chars().any(is_uncertain_unicode)
+        {
+            return Err(PermissionError::InvalidPath(
+                "The host root path uses an unsafe name.",
+            ));
+        }
+        if part.contains(':') {
+            if platform == Platform::Windows && index == 0 && is_drive_part(part) {
+                continue;
+            }
+            return Err(PermissionError::InvalidPath(
+                "Drive letters, device paths and alternate data streams are not allowed.",
+            ));
+        }
+        if platform == Platform::Windows {
+            validate_windows_part(part)?;
+        }
+    }
+    Ok(())
 }
 
 /// A refusal or failure. Messages never include answer text or secrets.
@@ -89,14 +321,23 @@ pub enum PermissionError {
     InvalidPath(&'static str),
     UnsupportedBroadGrant,
     RunDenied,
+    RunCancelled,
+    RunInputEnded,
     BroadNotConfirmed,
+    ProgramChanged,
+    HostChanged,
+    RootChanged,
     NotFound,
     AlreadyExists,
     WrongKind,
     NotAllowed { line: usize, operation: Operation },
     DeniedByUser { line: usize },
+    ActionCancelled { line: usize },
+    ActionInputEnded { line: usize },
+    FolderChanged { line: usize },
     ChangedDuringApproval { line: usize },
     UnsafeTarget(&'static str),
+    UncertainObject(&'static str),
 }
 
 impl fmt::Display for PermissionError {
@@ -112,8 +353,23 @@ impl fmt::Display for PermissionError {
                 f.write_str("Only reading files can use 'everywhere'. Nothing ran.")
             }
             Self::RunDenied => f.write_str("You declined file access. No steps ran."),
+            Self::RunCancelled => {
+                f.write_str("The approval prompt was cancelled. No steps ran.")
+            }
+            Self::RunInputEnded => {
+                f.write_str("The approval prompt closed before an answer. No steps ran.")
+            }
             Self::BroadNotConfirmed => {
                 f.write_str("Broad file access needs the person to type yes. No steps ran.")
+            }
+            Self::ProgramChanged => f.write_str(
+                "The program changed after approval. Run it again to review the new file. No steps ran.",
+            ),
+            Self::HostChanged => f.write_str(
+                "The approved locations changed after approval. Start a new run. No steps ran.",
+            ),
+            Self::RootChanged => {
+                f.write_str("An approved folder changed while waiting for approval. No steps ran.")
             }
             Self::NotFound => f.write_str("This file does not exist. Nothing was changed."),
             Self::AlreadyExists => f.write_str(
@@ -131,6 +387,18 @@ impl fmt::Display for PermissionError {
                     "Line {line}: You declined this step. Nothing was changed."
                 )
             }
+            Self::ActionCancelled { line } => write!(
+                f,
+                "Line {line}: The approval prompt was cancelled. Nothing was changed."
+            ),
+            Self::ActionInputEnded { line } => write!(
+                f,
+                "Line {line}: The approval prompt closed before an answer. Nothing was changed."
+            ),
+            Self::FolderChanged { line } => write!(
+                f,
+                "Line {line}: An approved folder changed. Nothing was changed."
+            ),
             Self::ChangedDuringApproval { line } => write!(
                 f,
                 "Line {line}: The folder changed while waiting for approval. Nothing was changed."
@@ -139,6 +407,12 @@ impl fmt::Display for PermissionError {
                 write!(
                     f,
                     "This link or target is not safe to follow: {reason} Nothing was changed."
+                )
+            }
+            Self::UncertainObject(reason) => {
+                write!(
+                    f,
+                    "This file or folder is not safe to use: {reason} Nothing was changed."
                 )
             }
         }
@@ -163,6 +437,8 @@ pub enum Declaration {
 /// A resolved permission request shown on the first approval screen.
 #[derive(Clone, Debug)]
 pub struct PermissionRequest {
+    config: HostConfig,
+    program: ProgramId,
     grants: Vec<Grant>,
     broad_read: bool,
 }
@@ -172,8 +448,10 @@ impl PermissionRequest {
     /// rejects the whole request before approval.
     pub fn from_declarations(
         config: &HostConfig,
+        program: &FrozenProgram,
         declarations: &[Declaration],
     ) -> Result<Self, PermissionError> {
+        config.validate()?;
         let mut grants = Vec::new();
         let mut broad_read = false;
         for declaration in declarations {
@@ -208,7 +486,17 @@ impl PermissionRequest {
                 }
             }
         }
-        Ok(Self { grants, broad_read })
+        Ok(Self {
+            config: config.clone(),
+            program: program.id(),
+            grants,
+            broad_read,
+        })
+    }
+
+    /// Identity of the frozen program this request belongs to.
+    pub fn program_id(&self) -> ProgramId {
+        self.program
     }
 
     /// True when the program asked for no file grants.
@@ -249,6 +537,8 @@ impl PermissionRequest {
 pub enum RunVote {
     Allow { acknowledge_broad: bool },
     Deny,
+    Cancelled,
+    InputEnded,
 }
 
 /// A host approval result for one risky step.
@@ -257,6 +547,8 @@ pub enum ActionVote {
     AllowOnce,
     AllowSameScopeForRun,
     Deny,
+    Cancelled,
+    InputEnded,
 }
 
 /// A trusted prompt shown before a risky step.
@@ -319,30 +611,59 @@ pub enum Outcome {
 pub struct RunSession<'a> {
     config: HostConfig,
     platform: Platform,
-    grants: Vec<Grant>,
+    program: FrozenProgram,
+    grants: Vec<BoundGrant>,
     batch: BTreeSet<BatchKey>,
     approval: &'a mut dyn TrustedApproval,
 }
 
 impl<'a> RunSession<'a> {
     /// Shows the first approval screen before any step runs.
+    ///
+    /// The request must belong to this host configuration and the exact frozen
+    /// program bytes. Approved folders are bound to their object identity
+    /// before the prompt and rechecked after it.
     pub fn start(
         config: &HostConfig,
+        fs: &SimFs,
+        program: &FrozenProgram,
         request: &PermissionRequest,
         approval: &'a mut dyn TrustedApproval,
     ) -> Result<Self, PermissionError> {
+        if fs.platform != config.platform {
+            return Err(PermissionError::UnsafeTarget(
+                "The file system model and host policy use different platform rules.",
+            ));
+        }
+        config.validate()?;
+        if request.config != *config {
+            return Err(PermissionError::HostChanged);
+        }
+        if request.program != program.id() {
+            return Err(PermissionError::ProgramChanged);
+        }
+        let mut grants = Vec::with_capacity(request.grants.len());
+        for grant in &request.grants {
+            grants.push(bind_grant(fs, grant)?);
+        }
         match approval.approve_run(request) {
             RunVote::Deny => return Err(PermissionError::RunDenied),
+            RunVote::Cancelled => return Err(PermissionError::RunCancelled),
+            RunVote::InputEnded => return Err(PermissionError::RunInputEnded),
             RunVote::Allow { acknowledge_broad } => {
                 if request.broad_read && !acknowledge_broad {
                     return Err(PermissionError::BroadNotConfirmed);
                 }
             }
         }
+        for grant in &grants {
+            revalidate_grant(fs, grant, None)?;
+        }
         Ok(Self {
             config: config.clone(),
             platform: config.platform,
-            grants: request.grants.clone(),
+            program: program.clone(),
+            grants,
             batch: BTreeSet::new(),
             approval,
         })
@@ -351,6 +672,16 @@ impl<'a> RunSession<'a> {
     /// Number of grants active for this run.
     pub fn active_grants(&self) -> usize {
         self.grants.len()
+    }
+
+    /// Identity of the frozen program bound to this run.
+    pub fn program_id(&self) -> ProgramId {
+        self.program.id()
+    }
+
+    /// The exact immutable checked program bytes for this run.
+    pub fn program_bytes(&self) -> &[u8] {
+        self.program.bytes()
     }
 
     /// Checks a step and gets any trusted per-action approval. Nothing changes
@@ -370,7 +701,7 @@ impl<'a> RunSession<'a> {
             ActionKind::Read { path } => {
                 let requested = self.location(path)?;
                 let snapshot = plan_existing_file(fs, &requested)?;
-                self.require(Operation::Read, &snapshot.canonical, None, line)?;
+                self.require(fs, Operation::Read, &snapshot, None, line)?;
                 Ok(Authorized {
                     platform: self.platform,
                     line,
@@ -383,7 +714,7 @@ impl<'a> RunSession<'a> {
             ActionKind::Create { path, content } => {
                 let requested = self.location(path)?;
                 let snapshot = plan_absent_file(fs, &requested)?;
-                self.require(Operation::Create, &snapshot.canonical, None, line)?;
+                self.require(fs, Operation::Create, &snapshot, None, line)?;
                 Ok(Authorized {
                     platform: self.platform,
                     line,
@@ -397,7 +728,7 @@ impl<'a> RunSession<'a> {
             ActionKind::Change { path, content } => {
                 let requested = self.location(path)?;
                 let snapshot = plan_existing_file(fs, &requested)?;
-                self.require(Operation::Change, &snapshot.canonical, None, line)?;
+                self.require(fs, Operation::Change, &snapshot, None, line)?;
                 let display = snapshot.canonical.join("/");
                 let prompt = ActionPrompt {
                     line,
@@ -410,7 +741,7 @@ impl<'a> RunSession<'a> {
                     ),
                 };
                 let key = BatchKey::Overwrite {
-                    folder: self.folder_key(&snapshot.canonical),
+                    folder: self.folder_key(&snapshot),
                 };
                 self.confirm(prompt, key, line)?;
                 Ok(Authorized {
@@ -426,7 +757,7 @@ impl<'a> RunSession<'a> {
             ActionKind::Delete { path } => {
                 let requested = self.location(path)?;
                 let snapshot = plan_existing_file(fs, &requested)?;
-                self.require(Operation::Delete, &snapshot.canonical, None, line)?;
+                self.require(fs, Operation::Delete, &snapshot, None, line)?;
                 let display = snapshot.canonical.join("/");
                 let prompt = ActionPrompt {
                     line,
@@ -439,7 +770,7 @@ impl<'a> RunSession<'a> {
                     ),
                 };
                 let key = BatchKey::Delete {
-                    folder: self.folder_key(&snapshot.canonical),
+                    folder: self.folder_key(&snapshot),
                 };
                 self.confirm(prompt, key, line)?;
                 Ok(Authorized {
@@ -456,10 +787,10 @@ impl<'a> RunSession<'a> {
                 let to_requested = self.location(to)?;
                 let source = plan_existing_file(fs, &from_requested)?;
                 let destination = plan_destination(fs, &to_requested)?;
-                self.require_move(&source.canonical, &destination.canonical, line)?;
+                self.require(fs, Operation::Move, &source, Some(&destination), line)?;
                 if destination.exists {
                     // A move grant cannot replace a file. It also needs Change.
-                    self.require(Operation::Change, &destination.canonical, None, line)?;
+                    self.require(fs, Operation::Change, &destination, None, line)?;
                     let from_display = source.canonical.join("/");
                     let to_display = destination.canonical.join("/");
                     let prompt = ActionPrompt {
@@ -473,8 +804,8 @@ impl<'a> RunSession<'a> {
                         ),
                     };
                     let key = BatchKey::MoveOverwrite {
-                        from_folder: self.folder_key(&source.canonical),
-                        to_folder: self.folder_key(&destination.canonical),
+                        from_folder: self.folder_key(&source),
+                        to_folder: self.folder_key(&destination),
                     };
                     self.confirm(prompt, key, line)?;
                 }
@@ -509,51 +840,36 @@ impl<'a> RunSession<'a> {
 
     fn require(
         &self,
+        fs: &SimFs,
         operation: Operation,
-        target: &[String],
-        to_target: Option<&[String]>,
+        target: &TargetSnapshot,
+        to_target: Option<&TargetSnapshot>,
         line: usize,
     ) -> Result<(), PermissionError> {
-        if self
-            .grants
-            .iter()
-            .any(|grant| grant.allows(self.platform, operation, target, to_target))
-        {
-            Ok(())
-        } else {
-            Err(PermissionError::NotAllowed { line, operation })
+        for grant in &self.grants {
+            if grant.allows(fs, self.platform, operation, target, to_target, line)? {
+                return Ok(());
+            }
         }
+        Err(PermissionError::NotAllowed { line, operation })
     }
 
-    fn require_move(
-        &self,
-        from: &[String],
-        to: &[String],
-        line: usize,
-    ) -> Result<(), PermissionError> {
-        if self.grants.iter().any(|grant| {
-            grant.operation == Operation::Move
-                && grant.from.allows(self.platform, from)
-                && grant
-                    .to
-                    .as_ref()
-                    .is_some_and(|scope| scope.allows(self.platform, to))
-        }) {
-            Ok(())
-        } else {
-            Err(PermissionError::NotAllowed {
-                line,
-                operation: Operation::Move,
-            })
-        }
-    }
-
-    fn folder_key(&self, canonical_file: &[String]) -> Vec<String> {
-        let end = canonical_file.len().saturating_sub(1);
-        canonical_file[..end]
+    fn folder_key(&self, snapshot: &TargetSnapshot) -> FolderKey {
+        let end = snapshot.canonical.len().saturating_sub(1);
+        let path = snapshot.canonical[..end]
             .iter()
             .map(|part| self.platform.fold(part))
-            .collect()
+            .collect();
+        let parent = if end == 0 {
+            (0, 0)
+        } else {
+            snapshot
+                .trail
+                .get(end - 1)
+                .map(|entry| (entry.node, entry.mount))
+                .unwrap_or((0, 0))
+        };
+        (path, parent.0, parent.1)
     }
 
     fn confirm(
@@ -567,6 +883,8 @@ impl<'a> RunSession<'a> {
         }
         match self.approval.approve_action(&prompt) {
             ActionVote::Deny => Err(PermissionError::DeniedByUser { line }),
+            ActionVote::Cancelled => Err(PermissionError::ActionCancelled { line }),
+            ActionVote::InputEnded => Err(PermissionError::ActionInputEnded { line }),
             ActionVote::AllowOnce => Ok(()),
             ActionVote::AllowSameScopeForRun => {
                 self.batch.insert(key);
@@ -672,7 +990,7 @@ impl Authorized {
                 if now != snapshot {
                     return Err(PermissionError::ChangedDuringApproval { line });
                 }
-                fs.nodes.remove(&fs.key(&now.canonical));
+                fs.remove_entry(&now.canonical);
                 Ok(Outcome::Deleted)
             }
             Plan::Move {
@@ -688,16 +1006,12 @@ impl Authorized {
                 if now_source != source || now_destination != destination {
                     return Err(PermissionError::ChangedDuringApproval { line });
                 }
-                let content = fs
-                    .file_contents(&source.canonical)
-                    .ok_or(PermissionError::WrongKind)?
-                    .to_vec();
                 if fs.key(&source.canonical) != fs.key(&destination.canonical) {
-                    fs.nodes.remove(&fs.key(&source.canonical));
-                    if destination.exists {
-                        fs.nodes.remove(&fs.key(&destination.canonical));
-                    }
-                    fs.insert_file(&destination.canonical, content);
+                    fs.move_entry(
+                        &source.canonical,
+                        &destination.canonical,
+                        destination.exists,
+                    );
                 }
                 Ok(Outcome::Moved)
             }
@@ -712,30 +1026,171 @@ struct Grant {
     to: Option<Scope>,
 }
 
-impl Grant {
+#[derive(Clone, Debug)]
+struct BoundGrant {
+    operation: Operation,
+    from: BoundScope,
+    to: Option<BoundScope>,
+}
+
+#[derive(Clone, Debug)]
+struct BoundScope {
+    scope: Scope,
+    node: u64,
+    mount: u64,
+}
+
+impl BoundGrant {
     fn allows(
         &self,
+        fs: &SimFs,
         platform: Platform,
         operation: Operation,
-        from_target: &[String],
-        to_target: Option<&[String]>,
-    ) -> bool {
+        from_target: &TargetSnapshot,
+        to_target: Option<&TargetSnapshot>,
+        line: usize,
+    ) -> Result<bool, PermissionError> {
         if self.operation != operation {
-            return false;
+            return Ok(false);
         }
         match operation {
             Operation::Move => {
                 let Some(to_scope) = &self.to else {
-                    return false;
+                    return Ok(false);
                 };
                 let Some(to_target) = to_target else {
-                    return false;
+                    return Ok(false);
                 };
-                self.from.allows(platform, from_target) && to_scope.allows(platform, to_target)
+                if !self.from.scope.allows(platform, &from_target.canonical)
+                    || !to_scope.scope.allows(platform, &to_target.canonical)
+                {
+                    return Ok(false);
+                }
+                revalidate_scope(fs, &self.from, Some(line))?;
+                revalidate_scope(fs, to_scope, Some(line))?;
+                check_mount(&self.from, from_target, line)?;
+                check_mount(to_scope, to_target, line)?;
+                let source_mount = from_target.trail.last().map(|entry| entry.mount);
+                let destination_mount = to_target.trail.last().map(|entry| entry.mount);
+                if source_mount.is_none() || source_mount != destination_mount {
+                    return Err(PermissionError::UnsafeTarget(
+                        "A move cannot cross a mount or volume boundary.",
+                    ));
+                }
+                Ok(true)
             }
-            _ => to_target.is_none() && self.from.allows(platform, from_target),
+            _ => {
+                if to_target.is_some() || !self.from.scope.allows(platform, &from_target.canonical)
+                {
+                    return Ok(false);
+                }
+                revalidate_scope(fs, &self.from, Some(line))?;
+                check_mount(&self.from, from_target, line)?;
+                Ok(true)
+            }
         }
     }
+}
+
+fn bind_grant(fs: &SimFs, grant: &Grant) -> Result<BoundGrant, PermissionError> {
+    let from = bind_scope(fs, &grant.from)?;
+    let to = match &grant.to {
+        Some(scope) => Some(bind_scope(fs, scope)?),
+        None => None,
+    };
+    Ok(BoundGrant {
+        operation: grant.operation,
+        from,
+        to,
+    })
+}
+
+fn bind_scope(fs: &SimFs, scope: &Scope) -> Result<BoundScope, PermissionError> {
+    match scope {
+        Scope::Everywhere => Ok(BoundScope {
+            scope: scope.clone(),
+            node: 0,
+            mount: 0,
+        }),
+        Scope::Folder { path, .. } => {
+            let resolved = fs.resolve_dir(path)?;
+            if resolved.links > 0 {
+                return Err(PermissionError::UnsafeTarget(
+                    "The approved folder is reached through a link or reparse point.",
+                ));
+            }
+            let root = resolved.trail.last().ok_or(PermissionError::NotFound)?;
+            Ok(BoundScope {
+                scope: scope.clone(),
+                node: root.node,
+                mount: root.mount,
+            })
+        }
+    }
+}
+
+fn revalidate_grant(
+    fs: &SimFs,
+    grant: &BoundGrant,
+    line: Option<usize>,
+) -> Result<(), PermissionError> {
+    revalidate_scope(fs, &grant.from, line)?;
+    if let Some(to) = &grant.to {
+        revalidate_scope(fs, to, line)?;
+    }
+    Ok(())
+}
+
+fn revalidate_scope(
+    fs: &SimFs,
+    bound: &BoundScope,
+    line: Option<usize>,
+) -> Result<(), PermissionError> {
+    match &bound.scope {
+        Scope::Everywhere => Ok(()),
+        Scope::Folder { path, .. } => {
+            let changed = || match line {
+                Some(line) => PermissionError::FolderChanged { line },
+                None => PermissionError::RootChanged,
+            };
+            let resolved = fs.resolve_dir(path).map_err(|_| changed())?;
+            if resolved.links > 0 {
+                return Err(changed());
+            }
+            let root = resolved.trail.last().ok_or_else(changed)?;
+            if root.node != bound.node || root.mount != bound.mount {
+                return Err(changed());
+            }
+            Ok(())
+        }
+    }
+}
+
+fn check_mount(
+    bound: &BoundScope,
+    target: &TargetSnapshot,
+    line: usize,
+) -> Result<(), PermissionError> {
+    let Scope::Folder { path, .. } = &bound.scope else {
+        return Ok(());
+    };
+    if target.trail.len() < path.len() {
+        return Err(PermissionError::UnsafeTarget(
+            "The target is inside a different folder.",
+        ));
+    }
+    let start = path.len() - 1;
+    for (offset, entry) in target.trail[start..].iter().enumerate() {
+        if entry.mount != bound.mount {
+            return Err(PermissionError::UnsafeTarget(
+                "The target crosses a mount or volume boundary.",
+            ));
+        }
+        if offset == 0 && entry.node != bound.node {
+            return Err(PermissionError::FolderChanged { line });
+        }
+    }
+    Ok(())
 }
 
 #[derive(Clone, Debug)]
@@ -766,17 +1221,19 @@ impl Scope {
     }
 }
 
+type FolderKey = (Vec<String>, u64, u64);
+
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum BatchKey {
     Delete {
-        folder: Vec<String>,
+        folder: FolderKey,
     },
     Overwrite {
-        folder: Vec<String>,
+        folder: FolderKey,
     },
     MoveOverwrite {
-        from_folder: Vec<String>,
-        to_folder: Vec<String>,
+        from_folder: FolderKey,
+        to_folder: FolderKey,
     },
 }
 
@@ -853,50 +1310,63 @@ fn parse_relative(raw: &str, platform: Platform) -> Result<Vec<String>, Permissi
             ));
         }
         if platform == Platform::Windows {
-            if part.ends_with('.') || part.ends_with(' ') {
-                return Err(PermissionError::InvalidPath(
-                    "Windows ignores dots and spaces at the end of names.",
-                ));
-            }
-            let base = part
-                .split('.')
-                .next()
-                .unwrap_or("")
-                .trim_end_matches(' ')
-                .to_ascii_uppercase();
-            if matches!(
-                base.as_str(),
-                "CON"
-                    | "PRN"
-                    | "AUX"
-                    | "NUL"
-                    | "COM1"
-                    | "COM2"
-                    | "COM3"
-                    | "COM4"
-                    | "COM5"
-                    | "COM6"
-                    | "COM7"
-                    | "COM8"
-                    | "COM9"
-                    | "LPT1"
-                    | "LPT2"
-                    | "LPT3"
-                    | "LPT4"
-                    | "LPT5"
-                    | "LPT6"
-                    | "LPT7"
-                    | "LPT8"
-                    | "LPT9"
-            ) {
-                return Err(PermissionError::InvalidPath(
-                    "Windows device names are not allowed.",
-                ));
-            }
+            validate_windows_part(part)?;
         }
         parts.push(part.to_string());
     }
     Ok(parts)
+}
+
+fn validate_windows_part(part: &str) -> Result<(), PermissionError> {
+    if part.ends_with('.') || part.ends_with(' ') {
+        return Err(PermissionError::InvalidPath(
+            "Windows ignores dots and spaces at the end of names.",
+        ));
+    }
+    if part
+        .chars()
+        .any(|ch| matches!(ch, '<' | '>' | '"' | '|' | '?' | '*'))
+    {
+        return Err(PermissionError::InvalidPath(
+            "Windows does not allow these characters in file names.",
+        ));
+    }
+    let base = part
+        .split('.')
+        .next()
+        .unwrap_or("")
+        .trim_end_matches(' ')
+        .to_ascii_uppercase();
+    if matches!(
+        base.as_str(),
+        "CON"
+            | "PRN"
+            | "AUX"
+            | "NUL"
+            | "COM1"
+            | "COM2"
+            | "COM3"
+            | "COM4"
+            | "COM5"
+            | "COM6"
+            | "COM7"
+            | "COM8"
+            | "COM9"
+            | "LPT1"
+            | "LPT2"
+            | "LPT3"
+            | "LPT4"
+            | "LPT5"
+            | "LPT6"
+            | "LPT7"
+            | "LPT8"
+            | "LPT9"
+    ) {
+        return Err(PermissionError::InvalidPath(
+            "Windows device names are not allowed.",
+        ));
+    }
+    Ok(())
 }
 
 fn is_uncertain_unicode(ch: char) -> bool {
@@ -919,21 +1389,29 @@ fn is_uncertain_unicode(ch: char) -> bool {
 pub struct SimFs {
     platform: Platform,
     next_id: u64,
+    mount_next: u64,
     nodes: BTreeMap<Vec<String>, SimNode>,
+    file_data: BTreeMap<u64, SimFile>,
 }
 
 #[derive(Clone, Debug)]
 struct SimNode {
     path: Vec<String>,
     id: u64,
-    link_count: u64,
+    mount: u64,
     kind: NodeKind,
+}
+
+#[derive(Clone, Debug)]
+struct SimFile {
+    bytes: Vec<u8>,
+    version: u64,
 }
 
 #[derive(Clone, Debug)]
 enum NodeKind {
     Dir,
-    File(Vec<u8>),
+    File { object: u64 },
     Symlink,
     Junction,
     Mount,
@@ -941,17 +1419,26 @@ enum NodeKind {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+struct TrailEntry {
+    path: Vec<String>,
+    node: u64,
+    mount: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 struct Resolved {
     canonical: Vec<String>,
-    trail: Vec<(Vec<String>, u64)>,
+    trail: Vec<TrailEntry>,
+    links: usize,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct TargetSnapshot {
     canonical: Vec<String>,
-    trail: Vec<(Vec<String>, u64)>,
+    trail: Vec<TrailEntry>,
     exists: bool,
-    link_count: Option<u64>,
+    object: Option<u64>,
+    version: Option<u64>,
 }
 
 impl SimFs {
@@ -960,8 +1447,25 @@ impl SimFs {
         Self {
             platform,
             next_id: 0,
+            mount_next: 0,
             nodes: BTreeMap::new(),
+            file_data: BTreeMap::new(),
         }
+    }
+
+    fn next_id(&mut self) -> u64 {
+        self.next_id += 1;
+        self.next_id
+    }
+
+    fn parent_mount(&self, path: &[String]) -> u64 {
+        if path.len() <= 1 {
+            return 0;
+        }
+        self.nodes
+            .get(&self.key(&path[..path.len() - 1]))
+            .map(|node| node.mount)
+            .unwrap_or(0)
     }
 
     /// Adds a directory and its parents.
@@ -970,14 +1474,14 @@ impl SimFs {
             let parts: Vec<String> = path[..depth].iter().map(|s| (*s).to_string()).collect();
             let key = self.key(&parts);
             if !self.nodes.contains_key(&key) {
-                self.next_id += 1;
-                let id = self.next_id;
+                let mount = self.parent_mount(&parts);
+                let id = self.next_id();
                 self.nodes.insert(
                     key,
                     SimNode {
                         path: parts,
                         id,
-                        link_count: 1,
+                        mount,
                         kind: NodeKind::Dir,
                     },
                 );
@@ -1004,14 +1508,14 @@ impl SimFs {
             self.add_dir(&from[..from.len() - 1]);
         }
         let parts: Vec<String> = from.iter().map(|s| (*s).to_string()).collect();
-        self.next_id += 1;
-        let id = self.next_id;
+        let id = self.next_id();
+        let mount = self.parent_mount(&parts);
         self.nodes.insert(
             self.key(&parts),
             SimNode {
                 path: parts,
                 id,
-                link_count: 1,
+                mount,
                 kind,
             },
         );
@@ -1035,41 +1539,70 @@ impl SimFs {
     /// Adds a second name for an existing regular file.
     pub fn add_hard_link(&mut self, path: &[&str], target: &[&str]) -> bool {
         let alias: Vec<String> = path.iter().map(|part| (*part).to_string()).collect();
-        let target: Vec<String> = target.iter().map(|part| (*part).to_string()).collect();
         let alias_key = self.key(&alias);
         if self.nodes.contains_key(&alias_key) {
             return false;
         }
-        let target_key = self.key(&target);
-        let Some((id, old_link_count, content)) =
-            self.nodes
-                .get(&target_key)
-                .and_then(|node| match &node.kind {
-                    NodeKind::File(content) => Some((node.id, node.link_count, content.clone())),
-                    _ => None,
-                })
-        else {
+        let target_parts: Vec<String> = target.iter().map(|part| (*part).to_string()).collect();
+        let Ok(resolved) = self.resolve(&target_parts) else {
             return false;
         };
-        let Some(link_count) = old_link_count.checked_add(1) else {
+        let Some(object) = self
+            .lookup(&resolved.canonical)
+            .and_then(|node| match &node.kind {
+                NodeKind::File { object } => Some(*object),
+                _ => None,
+            })
+        else {
             return false;
         };
         if path.len() > 1 {
             self.add_dir(&path[..path.len() - 1]);
         }
-        for node in self.nodes.values_mut().filter(|node| node.id == id) {
-            node.link_count = link_count;
-        }
+        let mount = self.parent_mount(&alias);
+        let id = self.next_id();
         self.nodes.insert(
             alias_key,
             SimNode {
                 path: alias,
                 id,
-                link_count,
-                kind: NodeKind::File(content),
+                mount,
+                kind: NodeKind::File { object },
             },
         );
         true
+    }
+
+    /// Marks an existing directory and its descendants as another mount.
+    pub fn add_mount_point(&mut self, path: &[&str]) {
+        let parts: Vec<String> = path.iter().map(|s| (*s).to_string()).collect();
+        let prefix = self.key(&parts);
+        self.mount_next += 1;
+        let mount = self.mount_next;
+        for (key, node) in self.nodes.iter_mut() {
+            if key.starts_with(&prefix) {
+                node.mount = mount;
+            }
+        }
+    }
+
+    /// Mount identifier at an exact simulated path for assertions.
+    pub fn mount_id(&self, path: &[&str]) -> Option<u64> {
+        let parts: Vec<String> = path.iter().map(|s| (*s).to_string()).collect();
+        self.lookup(&parts).map(|node| node.mount)
+    }
+
+    /// Changes file bytes in place while keeping the same file identity.
+    pub fn mutate_file(&mut self, path: &[&str], content: &[u8]) {
+        let parts: Vec<String> = path.iter().map(|s| (*s).to_string()).collect();
+        let resolved = self.resolve(&parts).expect("mutation target");
+        let object = match self.lookup(&resolved.canonical).map(|node| &node.kind) {
+            Some(NodeKind::File { object }) => *object,
+            _ => panic!("mutation target must be a regular file"),
+        };
+        let data = self.file_data.get_mut(&object).expect("file data");
+        data.bytes = content.to_vec();
+        data.version += 1;
     }
 
     /// Simulates an external process replacing a folder with a link.
@@ -1080,12 +1613,17 @@ impl SimFs {
         self.add_link(folder, target, absolute);
     }
 
-    /// Simulates an external process replacing a directory with a new one.
-    pub fn replace_dir(&mut self, path: &[&str]) {
-        let parts: Vec<String> = path.iter().map(|part| (*part).to_string()).collect();
+    /// Replaces a folder subtree with a different empty directory object.
+    pub fn replace_with_plain_dir(&mut self, folder: &[&str]) {
+        let parts: Vec<String> = folder.iter().map(|s| (*s).to_string()).collect();
         let prefix = self.key(&parts);
         self.nodes.retain(|key, _| !key.starts_with(&prefix));
-        self.add_dir(path);
+        self.add_dir(folder);
+    }
+
+    /// Simulates an external process replacing a directory with a new one.
+    pub fn replace_dir(&mut self, path: &[&str]) {
+        self.replace_with_plain_dir(path);
     }
 
     /// Reads a simulated file by exact path for assertions.
@@ -1110,35 +1648,80 @@ impl SimFs {
 
     fn file_contents(&self, path: &[String]) -> Option<&[u8]> {
         match &self.lookup(path)?.kind {
-            NodeKind::File(bytes) => Some(bytes),
+            NodeKind::File { object } => {
+                self.file_data.get(object).map(|data| data.bytes.as_slice())
+            }
             _ => None,
         }
     }
 
+    fn file_version(&self, object: u64) -> Option<u64> {
+        self.file_data.get(&object).map(|data| data.version)
+    }
+
+    fn link_count(&self, object: u64) -> usize {
+        self.nodes
+            .values()
+            .filter(|node| matches!(&node.kind, NodeKind::File { object: id } if *id == object))
+            .count()
+    }
+
     fn insert_file(&mut self, canonical: &[String], content: Vec<u8>) {
-        self.next_id += 1;
-        let id = self.next_id;
+        let object = self.next_id();
+        self.file_data.insert(
+            object,
+            SimFile {
+                bytes: content,
+                version: 1,
+            },
+        );
+        let id = self.next_id();
+        let mount = self.parent_mount(canonical);
         self.nodes.insert(
             self.key(canonical),
             SimNode {
                 path: canonical.to_vec(),
                 id,
-                link_count: 1,
-                kind: NodeKind::File(content),
+                mount,
+                kind: NodeKind::File { object },
             },
         );
     }
 
+    fn remove_entry(&mut self, canonical: &[String]) {
+        self.nodes.remove(&self.key(canonical));
+    }
+
+    fn move_entry(&mut self, source: &[String], destination: &[String], overwrite: bool) {
+        let source_key = self.key(source);
+        let destination_key = self.key(destination);
+        if source_key == destination_key {
+            return;
+        }
+        let Some(mut node) = self.nodes.remove(&source_key) else {
+            return;
+        };
+        if overwrite {
+            self.nodes.remove(&destination_key);
+        }
+        node.path = destination.to_vec();
+        node.mount = self.parent_mount(destination);
+        self.nodes.insert(destination_key, node);
+    }
+
     fn resolve(&self, requested: &[String]) -> Result<Resolved, PermissionError> {
         let mut current: Vec<String> = Vec::new();
-        let mut trail: Vec<(Vec<String>, u64)> = Vec::new();
+        let mut trail: Vec<TrailEntry> = Vec::new();
         for component in requested {
+            let drive_root = self.platform == Platform::Windows
+                && current.is_empty()
+                && is_drive_part(component);
             if component.is_empty()
                 || component == "."
                 || component == ".."
                 || component.contains('/')
                 || component.contains('\\')
-                || component.contains(':')
+                || (component.contains(':') && !drive_root)
                 || component.chars().any(char::is_control)
             {
                 return Err(PermissionError::UnsafeTarget(
@@ -1166,16 +1749,23 @@ impl SimFs {
                         "Only regular files and directories are supported.",
                     ));
                 }
-                NodeKind::Dir | NodeKind::File(_) => {
+                NodeKind::Dir | NodeKind::File { .. } => {
                     let canonical_part = node.path.last().cloned().unwrap_or_default();
+                    let entry_node = node.id;
+                    let entry_mount = node.mount;
                     current.push(canonical_part);
-                    trail.push((current.clone(), node.id));
+                    trail.push(TrailEntry {
+                        path: current.clone(),
+                        node: entry_node,
+                        mount: entry_mount,
+                    });
                 }
             }
         }
         Ok(Resolved {
             canonical: current,
             trail,
+            links: 0,
         })
     }
 
@@ -1189,6 +1779,11 @@ impl SimFs {
 
     fn resolve_dir(&self, requested: &[String]) -> Result<Resolved, PermissionError> {
         let resolved = self.resolve_kind(requested)?;
+        if resolved.links > 0 {
+            return Err(PermissionError::UnsafeTarget(
+                "Symbolic links, junctions and reparse points are rejected.",
+            ));
+        }
         match self.lookup(&resolved.canonical).map(|node| &node.kind) {
             Some(NodeKind::Dir) => Ok(resolved),
             _ => Err(PermissionError::WrongKind),
@@ -1203,27 +1798,32 @@ fn split_parent(requested: &[String]) -> Result<(&[String], &str), PermissionErr
     Ok((parent, name.as_str()))
 }
 
-fn plan_existing_file(fs: &SimFs, requested: &[String]) -> Result<TargetSnapshot, PermissionError> {
-    let resolved = fs.resolve_kind(requested)?;
-    match fs.lookup(&resolved.canonical) {
-        Some(SimNode {
-            kind: NodeKind::File(_),
-            link_count: 1,
-            ..
-        }) => Ok(TargetSnapshot {
-            canonical: resolved.canonical,
-            trail: resolved.trail,
-            exists: true,
-            link_count: Some(1),
-        }),
-        Some(SimNode {
-            kind: NodeKind::File(_),
-            ..
-        }) => Err(PermissionError::UnsafeTarget(
-            "Files with hard-link aliases are not supported.",
-        )),
+fn existing_file_snapshot(
+    fs: &SimFs,
+    resolved: Resolved,
+) -> Result<TargetSnapshot, PermissionError> {
+    match fs.lookup(&resolved.canonical).map(|node| &node.kind) {
+        Some(NodeKind::File { object }) => {
+            if fs.link_count(*object) > 1 {
+                return Err(PermissionError::UnsafeTarget(
+                    "Files with hard-link aliases are not supported.",
+                ));
+            }
+            Ok(TargetSnapshot {
+                canonical: resolved.canonical,
+                trail: resolved.trail,
+                exists: true,
+                object: Some(*object),
+                version: fs.file_version(*object),
+            })
+        }
         _ => Err(PermissionError::WrongKind),
     }
+}
+
+fn plan_existing_file(fs: &SimFs, requested: &[String]) -> Result<TargetSnapshot, PermissionError> {
+    let resolved = fs.resolve_kind(requested)?;
+    existing_file_snapshot(fs, resolved)
 }
 
 fn plan_absent_file(fs: &SimFs, requested: &[String]) -> Result<TargetSnapshot, PermissionError> {
@@ -1243,31 +1843,14 @@ fn plan_absent_file(fs: &SimFs, requested: &[String]) -> Result<TargetSnapshot, 
         canonical: candidate,
         trail: parent.trail,
         exists: false,
-        link_count: None,
+        object: None,
+        version: None,
     })
 }
 
 fn plan_destination(fs: &SimFs, requested: &[String]) -> Result<TargetSnapshot, PermissionError> {
     match fs.resolve(requested) {
-        Ok(resolved) => match fs.lookup(&resolved.canonical) {
-            Some(SimNode {
-                kind: NodeKind::File(_),
-                link_count: 1,
-                ..
-            }) => Ok(TargetSnapshot {
-                canonical: resolved.canonical,
-                trail: resolved.trail,
-                exists: true,
-                link_count: Some(1),
-            }),
-            Some(SimNode {
-                kind: NodeKind::File(_),
-                ..
-            }) => Err(PermissionError::UnsafeTarget(
-                "Files with hard-link aliases are not supported.",
-            )),
-            _ => Err(PermissionError::WrongKind),
-        },
+        Ok(resolved) => existing_file_snapshot(fs, resolved),
         Err(PermissionError::NotFound) => {
             let (parent_parts, name) = split_parent(requested)?;
             let parent = fs.resolve_dir(parent_parts)?;
@@ -1282,12 +1865,15 @@ fn plan_destination(fs: &SimFs, requested: &[String]) -> Result<TargetSnapshot, 
                 canonical: candidate,
                 trail: parent.trail,
                 exists: false,
-                link_count: None,
+                object: None,
+                version: None,
             })
         }
         Err(error) => Err(error),
     }
 }
+
+pub mod read_only;
 
 #[cfg(test)]
 mod tests;
