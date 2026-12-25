@@ -12,9 +12,9 @@ Use the [ViLok board](https://github.com/users/sazid63/projects/2/views/1) and l
 - Programs store text and signed whole numbers, do checked `+`, `-` and `*` (no `/` or decimals yet), join values with `with`, show results, ask questions, compare with words, combine checks with `and` or `or`, and repeat steps. A line starting with `note` is skipped.
 - The checker examines all paths before a program runs, keeps each name to one kind, and asks for brackets when signs mix. Wrong number answers get another try. The runner stops on overflow, a negative repeat count or closed input.
 - See [the current guide](guide.md), [the quiz](../examples/quiz.vilok), [the shopping total](../examples/shopping.vilok) and [the discount example](../examples/discount.vilok). These examples run. The older Claude draft covers more features.
-- The [playground](../playground/README.md) runs the same Rust interpreter as WebAssembly in a worker. Enter answers in **Input lines** before pressing Run. The browser caps output at 256 KiB.
-- The [website](../website/README.md) builds locally with the playground embedded. The [installation guide](installation.md) covers Windows and Unix packaging. The [experimental editor extension](../editors/vscode/README.md) includes highlighting and 12 snippets. A merged build does not establish that a release or live site has been published.
-- The Rust suite has 70 tests (43 engine, 6 CLI, 12 diagnostics and 9 example tests). GitHub Actions checks Rust on Windows, macOS and Linux. Run the [browser checks](../CONTRIBUTING.md#browser-checks) separately.
+- The [playground](../playground/README.md) runs the same Rust interpreter as WebAssembly in a worker. Enter answers in **Input lines** before pressing Run. The browser caps output at 256 KiB. Lessons, examples, AI prompt, tokenization and auto-indent now live in Rust (`src/web/`) and are exported through WASM; only minimal DOM, worker and WASM-loading JavaScript remains.
+- The [website](../website/README.md) and playground build/test/serve tooling is written in Rust (`cargo run --bin vilok-web -- ...`) with no Node.js requirement. The [installation guide](installation.md) covers Windows and Unix packaging. The [experimental editor extension](../editors/vscode/README.md) includes highlighting and 12 snippets. A merged build does not establish that a release or live site has been published.
+- The Rust suite has 83 tests (43 engine, 6 CLI, 12 diagnostics, 9 example, 11 web integration and 2 local-server tests). GitHub Actions checks Rust on Windows, macOS and Linux. Run the [browser checks](../CONTRIBUTING.md#browser-checks) separately.
 - [specification.md](specification.md) describes exactly what the 0.3 rules do. Proposals for the rest of the language are in [design/](design/README.md).
 - Scripts cannot access files, websites, secrets or the shell. Only the runner reads the program selected by the user.
 
@@ -33,7 +33,6 @@ Check [open PRs](https://github.com/sazid63/ViLok/pulls) and the latest session 
 
 - Settle decimal storage and display formatting with Sajid, then implement `/`, decimals and `round x to 2 places` from the [decided arithmetic rules](design/arithmetic.md).
 - Measure the [input budget test profile](design/input-limits.md) before choosing runner defaults. No fixed language-wide input size was adopted.
-- Update playground lessons, its AI prompt and editor highlighting/snippets for the 0.3 forms.
 - Before release, verify that the [license text](../LICENSE) and Cargo metadata are included in release packages. Follow the [release checklist](release-checklist.md).
 - Try the quiz and shopping program with first-time users. Check whether they can change the question and fix a mistake using the error message.
 - Lists are still a proposal. Build and test the [five file permissions](design/permission-language.md) from question 12 before enabling file commands. Internet access also needs separate checks. Simple windows are still planned.
