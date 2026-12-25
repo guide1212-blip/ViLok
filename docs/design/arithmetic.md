@@ -43,4 +43,4 @@ For a divisor named `people`, the error could read “Line 4: You cannot divide 
 
 For a bill of 10.00 split three ways, division gives 3.3333333333. Rounding each share to 3.33 leaves 0.01 unpaid. A program can allocate cents as 334, 333 and 333 to preserve the total. ViLok should never silently decide who pays the extra cent.
 
-Before implementation, settle the storage range, display of trailing zeros, any dependency and where a rounding expression can be used. Test both signs, exact and repeating quotients, halfway values, a zero divisor and out-of-range results. No decimal library or runtime change is part of this design.
+Before implementation, settle the storage range, display of trailing zeros, any dependency and where a rounding expression can be used. Test both signs, exact and repeating quotients, halfway values, a zero divisor and out-of-range results. No decimal library or runtime change is part of this design. See [the exact decimals study](exact-decimals.md) for the experimental module, measured options and the choices still waiting for Sajid.
