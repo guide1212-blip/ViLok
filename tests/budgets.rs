@@ -14,6 +14,7 @@ fn budgeted(
         answer_bytes,
         total_input_bytes,
         output_bytes,
+        value_bytes: 1024,
     }
 }
 
@@ -227,6 +228,28 @@ fn malformed_and_excessive_programs_fail_check_before_running() {
     let (output, result) = run_with("repeat -1 times\nend repeat", "", &Budgets::default());
     assert!(output.is_empty());
     assert!(result.is_err());
+}
+
+#[test]
+fn joined_text_stops_at_the_host_value_limit_and_can_be_raised() {
+    let source = "set total to \"abcdefgh\"\nrepeat 6 times\nset total to total with total\nend repeat\nshow total";
+    let limits = Budgets {
+        value_bytes: 64,
+        ..budgeted(1024, 64, 1024, 4096)
+    };
+    let (output, result) = run_with(source, "", &limits);
+    let error = result.unwrap_err();
+    assert!(error.contains("joined text is too large"), "{error}");
+    assert!(error.contains("Steps completed: 3."), "{error}");
+    assert!(!output.contains("abcdefgh"));
+
+    let larger = Budgets {
+        value_bytes: 1024,
+        ..budgeted(1024, 64, 1024, 4096)
+    };
+    let (output, result) = run_with(source, "", &larger);
+    assert!(result.is_ok(), "{result:?}");
+    assert_eq!(output.len(), 575 + 1);
 }
 
 #[test]

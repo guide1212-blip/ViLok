@@ -182,6 +182,19 @@ fn playground_behaviour_cases_match_browser_contract() {
 }
 
 #[test]
+fn playground_joined_text_budget_stops_doubling() {
+    let source = "set total to \"abcdefgh\"\nrepeat 17 times\nset total to total with total\nend repeat\nshow total";
+    let result = run(source, "");
+    assert!(!result.ok);
+    assert!(result.output.is_empty());
+    assert!(
+        result.message.contains("joined text is too large"),
+        "{}",
+        result.message
+    );
+}
+
+#[test]
 fn highlighter_is_declarative_and_string_safe() {
     let tokens = tokenize_line("show \"if repeat end if otherwise\"");
     assert_eq!(tokens[0].kind, "cmd");

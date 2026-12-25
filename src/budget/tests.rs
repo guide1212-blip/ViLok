@@ -67,6 +67,7 @@ fn budgets(source_bytes: usize, answer_bytes: usize, total_input_bytes: usize) -
         answer_bytes,
         total_input_bytes,
         output_bytes: 1024,
+        value_bytes: 1024,
     }
 }
 
