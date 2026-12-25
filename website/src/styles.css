@@ -35,6 +35,7 @@
   --tok-blk: #f472b6;
   --tok-num: #fdba74;
   --tok-op: #fbbf24;
+  --tok-comment: #7d8b99;
 }
 
 [data-theme="light"] {
@@ -56,6 +57,7 @@
   --tok-blk: #be185d;
   --tok-num: #c2410c;
   --tok-op: #b45309;
+  --tok-comment: #64748b;
   --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
   --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.1);
 }
@@ -403,6 +405,7 @@ main {
 
 .tok-cmd { color: var(--tok-cmd); font-weight: 600; }
 .tok-str { color: var(--tok-str); }
+.tok-comment { color: var(--tok-comment); font-style: italic; }
 .tok-kw { color: var(--tok-kw); }
 .tok-blk { color: var(--tok-blk); font-weight: 600; }
 .tok-num { color: var(--tok-num); }
