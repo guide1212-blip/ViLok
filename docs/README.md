@@ -20,7 +20,7 @@ Find the right guide for what you are doing.
 - [Developer experience audit](developer-experience-audit.md) — friction review across five user groups.
 - [Beginner review](beginner-review.md) — Claude's review of syntax friction for first-timers.
 - [Language proposals](language-proposals.md) — draft ideas awaiting Sajid's decisions.
-- [Specification](specification.md) — exactly what ViLok 0.2.0 does, with a grammar.
+- [Specification](specification.md) — exactly what the 0.3 language rules do, with a grammar.
 - [Design documents](design/README.md) — proposals for the rest of the language and the [decisions needed](design/decisions-needed.md).
 
 ## Contributors and release maintainers

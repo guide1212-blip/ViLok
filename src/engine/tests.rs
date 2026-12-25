@@ -65,9 +65,16 @@ fn rejects_invalid_lines_before_running() {
         "set 1 to 2",
         "set b to b + 1",
         "set a to 1 +",
-        "set a to 1 + 2 + 3",
+        "set a to 1 + 2 * 3",
+        "set a to 1 / 2",
+        "set a to 2 x 3",
         "set a to 9223372036854775808",
         "set a to \"hi\"",
+        "set a to (1 + 2",
+        "set a to 1 + 2)",
+        "set a to ()",
+        "set a to - 3",
+        "show 1 note",
         "allow reading files",
         "show",
         "set a to 2 extra",
@@ -84,10 +91,12 @@ fn rejects_invalid_lines_before_running() {
 }
 
 #[test]
-fn check_does_not_execute_addition() {
+fn check_does_not_execute_addition_or_overflow() {
     let program = check("set a to 9223372036854775807\nset a to a + 1").unwrap();
     let error = program.run(&mut &b""[..], &mut Vec::new()).unwrap_err();
-    assert!(error.contains("Line 2") && error.contains("Steps completed: 1"));
+    assert!(error.contains("Line 2"));
+    assert!(error.contains("Steps completed: 1"));
+    assert!(error.contains("The result is too large."));
 }
 
 #[test]
@@ -126,9 +135,31 @@ fn smart_quotes_inside_text_are_preserved() {
 
 #[test]
 fn retries_numbers_and_accepts_zero() {
-    let output = run("ask for a number as age\nshow age", "-1\n2.5\nno\n0\r\n");
-    assert_eq!(output.matches("age: ").count(), 4);
+    let output = run("ask for a number as age\nshow age", "2.5\nno\n0\r\n");
+    assert_eq!(output.matches("age: ").count(), 3);
     assert!(output.ends_with("age: 0\n"));
+    assert!(output.contains("Enter a whole number, like 5 or -3."));
+}
+
+#[test]
+fn accepts_negative_number_input() {
+    assert_eq!(
+        run("ask for a number as age\nshow age", "-4\n"),
+        "age: -4\n"
+    );
+    assert_eq!(
+        run(
+            "ask for a number as age\nshow age",
+            "-9223372036854775808\r\n"
+        ),
+        "age: -9223372036854775808\n"
+    );
+    let retried = run(
+        "ask for a number as age\nshow age",
+        "-9223372036854775809\n5\n",
+    );
+    assert_eq!(retried.matches("age: ").count(), 2);
+    assert!(retried.ends_with("age: 5\n"));
 }
 
 #[test]
@@ -143,8 +174,21 @@ fn input_ending_stops_the_script() {
 #[test]
 fn shopping_with_and_without_items() {
     let source = include_str!("../../examples/shopping.vilok");
-    assert!(run(source, "Ada Lovelace\n2\n10\n5\n").ends_with("Total in dollars\n15\n"));
+    assert!(run(source, "Ada Lovelace\n2\n10\n5\n").ends_with("Total in dollars: 15\n"));
     assert!(run(source, "Lin\n0\n").ends_with("Your basket is empty.\n"));
+}
+
+#[test]
+fn discount_example_uses_new_syntax() {
+    let source = include_str!("../../examples/discount.vilok");
+    assert_eq!(
+        run(source, "60\n2\n"),
+        "What is the price?\nprice: How many items?\nquantity: Subtotal: 120\nDiscount: 10\nTotal: 110\n"
+    );
+    assert_eq!(
+        run(source, "10\n1\n"),
+        "What is the price?\nprice: How many items?\nquantity: Subtotal: 10\nNo discount.\n"
+    );
 }
 
 #[test]
@@ -207,22 +251,25 @@ fn names_the_right_word_for_common_slips() {
         "repeat 2 times\nendrepeat",
         "Write 'end repeat' as two words.",
     );
-    rejects("# add prices", "ViLok has no notes yet.");
+    rejects("# add prices", "Write 'note' at the start of a note.");
     rejects("print \"hi\"", "Use 'show'");
-    rejects("set my name to \"Sam\"", "Try 'myname'.");
-    rejects("ask for a number as my age", "Try 'myage'.");
-    rejects(
-        "set x to 5\nif x is not 5\nend if",
-        "only checks if two things are the same",
-    );
+    rejects("set my name to \"Sam\"", "Try 'my_name'.");
+    rejects("ask for a number as my age", "Try 'my_age'.");
     rejects(
         "set x to 5\nif x > 3\nend if",
-        "only checks if two things are the same",
+        "Use words to compare: 'is not', 'is more than', 'is less than', 'is at least' or 'is at most'.",
     );
     rejects("set x to 5\nif x == 5\nend if", "Use 'is' to compare");
-    rejects("set x to 10 - 2", "can only add");
-    rejects("set x to 1 + 2 + 3", "Add two values at a time.");
-    rejects("show \"Total \" + 1", "use two 'show' lines");
+    rejects("set x to 10 / 2", "Division is coming with decimals.");
+    rejects("set x to 2 x 3", "Use * to multiply.");
+    rejects(
+        "set x to 1 + 2 * 3",
+        "Add brackets to show which part comes first",
+    );
+    rejects(
+        "show \"Total \" + 1",
+        "Only numbers can be used with +, -, or *. Use 'with' to join text.",
+    );
 }
 
 #[test]
@@ -469,4 +516,286 @@ fn output_failure_after_a_successful_step_prevents_the_next_input_request() {
     assert_eq!(input.0.get(), 0);
     assert!(error.contains("Line 2: Could not show the result."));
     assert!(error.contains("Steps completed: 1."));
+}
+
+#[test]
+fn snake_case_names_work_and_invalid_names_fail() {
+    assert_eq!(
+        run(
+            "set item_price to 12\nset my_name to \"Ada\"\nshow item_price\nshow my_name\nset a to 8\nshow a",
+            ""
+        ),
+        "12\nAda\n8\n"
+    );
+    for name in [
+        "Price",
+        "_price",
+        "price_",
+        "unit__price",
+        "price2",
+        "set",
+        "show",
+        "ask",
+        "for",
+        "text",
+        "number",
+        "as",
+        "if",
+        "otherwise",
+        "end",
+        "repeat",
+        "times",
+        "not",
+        "more",
+        "less",
+        "than",
+        "at",
+        "least",
+        "most",
+        "and",
+        "or",
+        "with",
+        "note",
+        "is",
+        "to",
+    ] {
+        rejects(&format!("set {name} to 1"), "No steps ran.");
+    }
+    rejects("set Price to 1", "Use lowercase letters in names");
+    rejects("set price2 to 1", "not digits");
+    rejects("set unit__price to 1", "with '_' only between them");
+    rejects(
+        "set show to 1",
+        "'show' is a reserved word. Choose a name like 'my_name'.",
+    );
+    rejects("set my name to \"Sam\"", "Try 'my_name'.");
+}
+
+#[test]
+fn notes_are_skipped_without_changing_line_numbers() {
+    assert_eq!(run("note a \"broken quote\nshow \"ok\"", ""), "ok\n");
+    assert_eq!(run("note\nshow 1", ""), "1\n");
+    assert_eq!(
+        run(
+            "repeat 2 times\nnote this is skipped\nshow 3\nend repeat",
+            ""
+        ),
+        "3\n3\n"
+    );
+    assert_eq!(run("note\ttab indented note\nshow 2", ""), "2\n");
+    assert_eq!(run("show \"note the date\"", ""), "note the date\n");
+    rejects("note ignored\nshow missing", "Line 2:");
+    rejects("show 1 note", "Write 'note' at the start of a note.");
+    rejects("set a to 1 note", "Write 'note' at the start of a note.");
+    rejects("# add prices", "Write 'note' at the start of a note.");
+}
+
+#[test]
+fn subtraction_multiplication_and_chains() {
+    assert_eq!(
+        run(
+            "show -3\nshow 10 - 3\nshow 2 * -3\nshow 1 + 2 + 3\nshow 10 - 3 - 2\nshow 2 * 3 * 4",
+            ""
+        ),
+        "-3\n7\n-6\n6\n5\n24\n"
+    );
+    assert_eq!(
+        run("show 1 + (2 * (3 + 1))\nshow 10 - (3 - 2)", ""),
+        "9\n9\n"
+    );
+    assert_eq!(
+        run("show 9223372036854775807\nshow -9223372036854775808", ""),
+        "9223372036854775807\n-9223372036854775808\n"
+    );
+}
+
+#[test]
+fn brackets_need_values_and_mixed_signs_ask_for_brackets() {
+    rejects(
+        "show 1 + 2 * 3",
+        "Add brackets to show which part comes first, like a + (b - c).",
+    );
+    rejects("show ()", "Brackets need a value inside");
+    rejects("show (1 + 2", "Close this '(' with ')'.");
+    rejects("show 1 + 2)", "Remove the extra ')'");
+    rejects("show - 3", "Expected a value before '-'");
+    rejects(
+        "show 1 + (2 * 3) - 4",
+        "Add brackets to show which part comes first",
+    );
+    rejects("show 9223372036854775808", "out of range");
+
+    let nested = format!("show {}1{}", "(".repeat(33), ")".repeat(33));
+    rejects(&nested, "Too many brackets inside each other");
+    let accepted = format!("show {}1{}", "(".repeat(32), ")".repeat(32));
+    assert_eq!(run(&accepted, ""), "1\n");
+}
+
+#[test]
+fn checked_math_reports_overflow_both_ways() {
+    for (source, message) in [
+        ("show 9223372036854775807 + 1", "The result is too large."),
+        ("show -9223372036854775808 - 1", "The result is too small."),
+        ("show 9223372036854775807 * 2", "The result is too large."),
+        ("show -9223372036854775808 * 2", "The result is too small."),
+        ("show -9223372036854775808 * -1", "The result is too large."),
+        ("show -2 - 9223372036854775807", "The result is too small."),
+    ] {
+        let program = check(source).unwrap();
+        let error = program.run(&mut &b""[..], &mut Vec::new()).unwrap_err();
+        assert!(
+            error.contains("Line 1:") && error.contains(message),
+            "{source}: {error}"
+        );
+    }
+    assert_eq!(
+        run(
+            "set smallest to -9223372036854775808\nshow smallest + 1",
+            ""
+        ),
+        "-9223372036854775807\n"
+    );
+}
+
+#[test]
+fn division_and_x_give_specific_hints() {
+    rejects("show 7 / 2", "Division is coming with decimals.");
+    rejects("show 2 x 3", "Use * to multiply.");
+    rejects("show 2 * * 3", "Expected a value before the sign.");
+    rejects("show + 3", "Expected a value before the sign.");
+}
+
+#[test]
+fn with_joins_values_into_text() {
+    assert_eq!(
+        run(
+            "show \"Total:\" with 25\nshow \"a\" with \"b\"\nshow \"a\" with \"b\" with 3\nset label to \"Total:\" with 25\nshow label\nshow \"go with me\"",
+            ""
+        ),
+        "Total: 25\na b\na b 3\nTotal: 25\ngo with me\n"
+    );
+    rejects("show \"a\" with", "Expected a value after the sign.");
+    rejects(
+        "show \"a\" with 1 + 2",
+        "Add brackets to show which part comes first, like a + (b - c).",
+    );
+    rejects(
+        "set total to 1\nset total to \"A\" with 5",
+        "'total' cannot switch between text and numbers. Use a different name.",
+    );
+    rejects(
+        "show \"Total:\" + 1",
+        "Only numbers can be used with +, -, or *. Use 'with' to join text.",
+    );
+}
+
+#[test]
+fn comparisons_cover_every_word_and_edge() {
+    fn decide(condition: &str) -> String {
+        run(
+            &format!("if {condition}\nshow \"yes\"\notherwise\nshow \"no\"\nend if"),
+            "",
+        )
+    }
+    for (condition, expected) in [
+        ("2 is 2", "yes"),
+        ("2 is 3", "no"),
+        ("2 is not 3", "yes"),
+        ("2 is not 2", "no"),
+        ("3 is more than 2", "yes"),
+        ("2 is more than 2", "no"),
+        ("2 is more than 3", "no"),
+        ("2 is less than 3", "yes"),
+        ("2 is less than 2", "no"),
+        ("3 is less than 2", "no"),
+        ("3 is at least 3", "yes"),
+        ("4 is at least 3", "yes"),
+        ("2 is at least 3", "no"),
+        ("3 is at most 3", "yes"),
+        ("2 is at most 3", "yes"),
+        ("4 is at most 3", "no"),
+        ("\"a\" is \"a\"", "yes"),
+        ("\"a\" is \"b\"", "no"),
+        ("\"a\" is not \"b\"", "yes"),
+        ("\"a\" is not \"a\"", "no"),
+    ] {
+        assert_eq!(decide(condition), format!("{expected}\n"), "{condition}");
+    }
+    rejects(
+        "if \"a\" is more than \"b\"\nend if",
+        "Only numbers can be more or less than each other. Use 'is' or 'is not' for text.",
+    );
+    rejects(
+        "if 1 is not \"1\"\nend if",
+        "Compare two numbers or two pieces of text. Check the quotes.",
+    );
+    rejects(
+        "if 1 > 0\nend if",
+        "Use words to compare: 'is not', 'is more than', 'is less than', 'is at least' or 'is at most'.",
+    );
+    rejects("if 1 == 1\nend if", "Use 'is' to compare");
+}
+
+#[test]
+fn and_or_conditions_check_full_comparisons() {
+    fn decide(condition: &str) -> String {
+        run(
+            &format!("if {condition}\nshow \"yes\"\notherwise\nshow \"no\"\nend if"),
+            "",
+        )
+    }
+    for (condition, expected) in [
+        ("1 is 1 and 2 is 2", "yes"),
+        ("1 is 2 and 2 is 2", "no"),
+        ("1 is 1 and 2 is 2 and 3 is 3", "yes"),
+        ("1 is 2 or 2 is 2", "yes"),
+        ("1 is 2 or 2 is 3", "no"),
+        ("1 is 2 or 2 is 3 or 3 is 3", "yes"),
+    ] {
+        assert_eq!(decide(condition), format!("{expected}\n"), "{condition}");
+    }
+    rejects(
+        "if 1 is 1 or 2\nshow 1\nend if",
+        "Write the whole check on both sides, like 'age is 13 or age is 14'.",
+    );
+    rejects(
+        "if 1 is 1 and 2 is 2 or 3 is 3\nshow 1\nend if",
+        "Use either 'and' or 'or' in one 'if'. Put the other choice in an 'if' inside it.",
+    );
+    rejects(
+        "if 1 is 1 and\nshow 1\nend if",
+        "Write the whole check on both sides",
+    );
+}
+
+#[test]
+fn negative_repeat_count_stops_at_run() {
+    let program = check("repeat -1 times\n    show \"never\"\nend repeat").unwrap();
+    let mut output = Vec::new();
+    let error = program.run(&mut &b""[..], &mut output).unwrap_err();
+    assert!(error.contains("Line 1:"));
+    assert!(error.contains("The repeat count cannot be negative. Use 0 or a positive number."));
+    assert!(output.is_empty());
+}
+
+#[test]
+fn conditions_define_names_only_when_both_paths_do() {
+    assert_eq!(
+        run(
+            "if 1 is at least 1\nset result to 7\notherwise\nset result to 8\nend if\nshow result",
+            ""
+        ),
+        "7\n"
+    );
+    rejects(
+        "if 1 is at least 1\nset result to 7\nend if\nshow result",
+        "'result' might have no value here",
+    );
+    assert_eq!(
+        run(
+            "set age to 15\nif age is at least 13 and age is at most 19\nshow \"teen\"\notherwise\nshow \"other\"\nend if",
+            ""
+        ),
+        "teen\n"
+    );
 }

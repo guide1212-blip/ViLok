@@ -1,6 +1,6 @@
 # Troubleshooting ViLok
 
-Every error below uses real messages from ViLok 0.2.0. You never need administrator privileges or disabled OS security to fix these issues.
+Every error below uses real messages from the current ViLok preview. You never need administrator privileges or disabled OS security to fix these issues.
 
 ---
 
@@ -35,9 +35,9 @@ Every error below uses real messages from ViLok 0.2.0. You never need administra
 - **Fix:** Replace the curly quotes around text values with straight double quotes (`"`). Curly quotes *inside* an already-quoted string are fine.
 
 ### 7. Invalid number input
-- **What happened:** When answering `ask for a number as ...`, ViLok asks again instead of continuing.
-- **Why:** ViLok expects a whole number between `0` and `9223372036854775807` (no letters, decimals, or negative signs yet).
-- **Fix:** Type digits only (for example `15` or `0`) and press Enter.
+- **What happened:** When answering `ask for a number as ...`, ViLok prints `Enter a whole number, like 5 or -3.` and asks again instead of continuing.
+- **Why:** ViLok expects a whole number between `-9223372036854775808` and `9223372036854775807` (no letters or decimals).
+- **Fix:** Type a whole number (for example `15`, `0` or `-3`) and press Enter.
 
 ### 8. Undefined variables
 - **What happened:** `Line 2: 'total' might have no value here. Set it first on every path, or write "total" for text. No steps ran.`

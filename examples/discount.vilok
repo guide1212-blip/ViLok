@@ -1,0 +1,19 @@
+note Work out a small order discount.
+show "What is the price?"
+ask for a number as price
+show "How many items?"
+ask for a number as quantity
+set subtotal to price * quantity
+show "Subtotal:" with subtotal
+if subtotal is at least 100 and quantity is more than 1
+    set discount to 10
+otherwise
+    set discount to 0
+end if
+if discount is more than 0
+    show "Discount:" with discount
+    set total to subtotal - discount
+    show "Total:" with total
+otherwise
+    show "No discount."
+end if
