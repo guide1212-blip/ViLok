@@ -123,7 +123,7 @@ show moved
 - The remaining permission details include saved grants, deletion recovery, websites and secrets.
 - How a program describes a window and its buttons. A draft exists and is waiting for Sajid's approval.
 - Questions 10, 11 and 13–15 in [decisions needed](design/decisions-needed.md) cover lists, failure handling, file types, secrets and window wording.
-- Task semantics remain proposals. Open choices, including recursion, input mutability, returns, type checking and host-selected depth/work limits, are tracked in [program structure](design/program-structure.md#experimental-rust-foundation-not-language-behavior). The experimental Rust call-frame API is not an approved language decision.
+- Task semantics remain proposals. Open choices, including recursion, input mutability, returns, type checking and host-selected depth/work limits, are tracked in [program structure](design/program-structure.md#experimental-rust-foundation-not-language-behavior). The experimental Rust call-frame API and [static semantic checker](design/static-semantic-checker.md) are not approved language decisions.
 
 ## Weak spots to watch
 

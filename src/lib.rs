@@ -1,4 +1,5 @@
 pub mod budget;
+pub mod checker;
 pub mod decimal;
 pub mod engine;
 pub mod failure;
