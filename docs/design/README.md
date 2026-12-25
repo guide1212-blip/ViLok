@@ -19,6 +19,7 @@ Everything in this folder is a **proposal** waiting for Sajid, except what [deci
 | [Data model](data-model.md) | Numbers, text, yes/no, lists, records |
 | [Program structure](program-structure.md) | Notes, tasks, private names, several files, add-ons |
 | [Error handling](error-handling.md) | Message shape, `try` / `otherwise`, when to retry |
+| [Structured failure](structured-failure.md) | Failure classes, `try`/`otherwise` semantics and the engine-integration path |
 | [Permission language](permission-language.md) | `allow` lines, approval screens, risky steps |
 | [Desktop apps](desktop-apps.md) | Windows, boxes, buttons, `when` |
 | [AI generation rules](ai-generation-rules.md) | Rules, common mistakes and evaluation tasks for AI-written ViLok |

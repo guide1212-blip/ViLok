@@ -1,6 +1,7 @@
 pub mod budget;
 pub mod decimal;
 pub mod engine;
+pub mod failure;
 pub mod list;
 pub mod permission;
 pub mod task;
