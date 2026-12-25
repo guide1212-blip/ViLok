@@ -2,5 +2,7 @@
 name = "vilok"
 version = "0.2.0"
 edition = "2024"
+default-run = "vilok"
+license = "GPL-3.0-or-later"
 
 [dependencies]

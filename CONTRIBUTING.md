@@ -28,9 +28,10 @@ For an existing checkout, check `git status -sb` first. Begin new work from up-t
 | src/engine.rs | Running checked programs and handling input |
 | src/engine/tests.rs and tests/cli.rs | Engine and terminal tests |
 | examples and docs/guide.md | Programs beginners can run |
-| src/lib.rs and src/wasm.rs | Shared engine and WebAssembly entry points |
+| src/lib.rs, src/wasm.rs and src/web/ | Shared engine, WebAssembly entry points, playground content/highlighter, markdown renderer, website builder and local servers |
+| src/bin/vilok-web.rs | Build, test and preview commands for playground and website |
 | src/budget.rs and src/permission.rs | Host budgets, bounded reading and the simulated permission policy |
-| playground/ and website/ | Browser editor, worker, lessons and static portal |
+| playground/ and website/ | Browser editor/worker, styles, assets and static site shell |
 | editors/vscode/ and scripts/ | Editor support and packaging tools |
 
 ## Check and share
@@ -47,17 +48,17 @@ Run your changed example and include the result. Commit only related files. Push
 
 ## Browser checks
 
-For shared engine, playground or website changes, run these commands from the repository root with Node.js and the Rust `wasm32-unknown-unknown` target available. The website includes content from Markdown, including the state and decision pages.
+For shared engine, playground or website changes, run these commands from the repository root with the Rust `wasm32-unknown-unknown` target available. No Node.js or package manager is needed. The website includes content from Markdown, including the state and decision pages.
 
 ```sh
 cargo rustc --lib --crate-type cdylib --target wasm32-unknown-unknown --release --locked
-node playground/build.mjs
-node playground/tests/playground.test.mjs
-node website/build.mjs
-node website/tests/website.test.mjs
+cargo run --bin vilok-web -- playground-build
+cargo test --locked
+cargo run --bin vilok-web -- website-build
+cargo run --bin vilok-web -- website-test
 ```
 
-For interactive changes, use `node website/server.mjs` to open a local preview at [localhost](http://127.0.0.1:4174/). Try the affected flow in a browser. For example, load the quiz, supply `15` in **Input lines**, check it without running and then run it. Report the browser and what you saw separately from automated results. Keep generated output out of Git.
+For interactive changes, use `cargo run --bin vilok-web -- website-serve` to open a local preview at [localhost](http://127.0.0.1:4174/) (or `playground-serve` for port 4173; set `PORT` to change it). Try the affected flow in a browser. For example, load the quiz, supply `15` in **Input lines**, check it without running and then run it. Report the browser and what you saw separately from automated results. Keep generated output out of Git.
 
 ## Hand off without losing progress
 

@@ -1,25 +1,7 @@
 // Isolated Web Worker running the real ViLok Rust interpreter compiled to WebAssembly.
 // No eval, no network calls other than loading the local vilok.wasm module.
 
-const encoder = new TextEncoder();
-const decoder = new TextDecoder();
-
-let wasmPromise = null;
-
-async function loadWasm() {
-  if (!wasmPromise) {
-    wasmPromise = (async () => {
-      const response = await fetch(new URL("../vilok.wasm", import.meta.url));
-      if (!response.ok) {
-        throw new Error(`Could not load vilok.wasm (HTTP ${response.status}).`);
-      }
-      const bytes = await response.arrayBuffer();
-      const { instance } = await WebAssembly.instantiate(bytes, {});
-      return instance.exports;
-    })();
-  }
-  return wasmPromise;
-}
+import { loadWasm, writeUtf8, readUtf8, utf8ByteLengthBeyond } from "./wasm.js";
 
 function formatBytes(bytes) {
   if (bytes >= 1024 * 1024 && bytes % (1024 * 1024) === 0) {
@@ -32,50 +14,6 @@ function formatBytes(bytes) {
   return `${bytes} bytes`;
 }
 
-// Measures UTF-8 bytes without allocating an encoded copy. Stops at max + 1.
-function utf8ByteLengthBeyond(text, max) {
-  let bytes = 0;
-  for (let i = 0; i < text.length; i++) {
-    const code = text.charCodeAt(i);
-    if (code < 0x80) {
-      bytes += 1;
-    } else if (code < 0x800) {
-      bytes += 2;
-    } else if (code >= 0xd800 && code <= 0xdbff && i + 1 < text.length) {
-      const next = text.charCodeAt(i + 1);
-      if (next >= 0xdc00 && next <= 0xdfff) {
-        bytes += 4;
-        i++;
-      } else {
-        bytes += 3;
-      }
-    } else {
-      bytes += 3;
-    }
-    if (bytes > max) return max + 1;
-  }
-  return bytes;
-}
-
-function writeUtf8(exports, text, maxBytes) {
-  const encoded = encoder.encode(text);
-  // Recheck after encoding so a buffer can never exceed the host budget.
-  if (encoded.length > maxBytes) return null;
-  const ptr = exports.vilok_alloc(encoded.length);
-  if (encoded.length > 0 && !ptr) {
-    throw new Error("Could not allocate WebAssembly memory for the input.");
-  }
-  if (encoded.length > 0) {
-    new Uint8Array(exports.memory.buffer, ptr, encoded.length).set(encoded);
-  }
-  return { ptr, len: encoded.length };
-}
-
-function readUtf8(exports, ptr, len) {
-  if (len === 0) return "";
-  const view = new Uint8Array(exports.memory.buffer, ptr, len);
-  return decoder.decode(view);
-}
 
 function fail(id, action, message) {
   self.postMessage({ id, action, ok: false, output: "", message });

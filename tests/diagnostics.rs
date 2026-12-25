@@ -253,7 +253,7 @@ fn check_does_not_run_overflow_and_run_stops_before_later_output() {
     assert_eq!(run.stdout, b"before\n");
     let stderr = String::from_utf8_lossy(&run.stderr);
     assert!(stderr.contains("Line 2:"));
-    assert!(stderr.contains("The sum is too large."));
+    assert!(stderr.contains("The result is too large."));
     assert!(stderr.contains("Steps completed: 1."));
     assert!(!stderr.contains("after"));
 }

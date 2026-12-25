@@ -1,0 +1,27 @@
+{
+  "base": "18dcdcde1243b274c28e115da4ee57ea9a53a660",
+  "files": {
+    "src/engine.rs": "2987bd2854bab9dc08fb573fcb5dcaf27b054bc82b4a25b31a4c9d15481721d5",
+    "src/engine/parser.rs": "2049c176b88094839c4ba91f3e22b9fb7b39688b71e0d4152b21f92fbf46f4e9",
+    "src/engine/tests.rs": "541a46b168341a65c685b903dc7a36270693a84d8ae9f536444317c2ddcc3d18",
+    "tests/cli.rs": "cecf75ee58eb44988103897d8aba5f817ac91f2e45309839b734725f8b8732dc"
+  },
+  "features": [
+    {
+      "feature": "names-notes",
+      "scope": "Implement approved name and note rules only. Lowercase ASCII letters with single underscore only between letters; reserve set to is show ask for text number as if otherwise end repeat times not more less than at least most and or with note; a remains usable. Validate declaration and lookup consistently. A note at the start of a line skips the entire line, even unmatched quotes, keeping line numbers and no run steps. Notes in blocks work; inline note not allowed. Update beginner diagnostics and affected old tests. Add tests for valid names plus rejected capitals, leading/trailing/doubled underscores, reserved words and literal note text."
+    },
+    {
+      "feature": "integer-maths",
+      "scope": "Implement approved 0.3 signed integer arithmetic + - * and parentheses, no division or with. Same operator repeated per expression, left associative; reject mixed operators unless parenthesized. Brackets adjacent to values are allowed; depth max 32, reject missing/empty/unbalanced brackets. -3 is a signed literal, - 3 is not unary. Bounds i64 checked, distinguish too large/too small overflow, accept negative input, negative repeat counts stop with helpful error not wrap. Keep old syntax portable and add tests for i64 extremes and bracket nesting."
+    },
+    {
+      "feature": "text-joining",
+      "scope": "Implement approved 0.3 text joining 'with' in set and show, chains of with, one ASCII space between parts, numbers displayed like show, any types, result text. Alone this patch may leave arithmetic grammar at 0.2 except reject mixing with arithmetic without brackets with clear hint. Preserve quoted literal containing word with; add tests for numbers, stored text, type disagreement, missing operands. No new external dependencies."
+    },
+    {
+      "feature": "comparisons",
+      "scope": "Implement 0.3 comparison words 'is not', 'is more than', 'is less than', 'is at least', 'is at most' and full comparisons joined by either and or or, never mix in one if. Ordering requires numbers; equality and inequality compare same types. Short circuit left-to-right. Preserve branch definite assignment analysis, block limits, nested condition semantics. Reject half comparisons, symbol operators and mixed connectors with clear help. Add edge tests and regression tests."
+    }
+  ]
+}

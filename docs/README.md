@@ -20,12 +20,13 @@ Find the right guide for what you are doing.
 - [Developer experience audit](developer-experience-audit.md) — friction review across five user groups.
 - [Beginner review](beginner-review.md) — Claude's review of syntax friction for first-timers.
 - [Language proposals](language-proposals.md) — draft ideas awaiting Sajid's decisions.
-- [Specification](specification.md) — exactly what ViLok 0.2.0 does, with a grammar.
+- [Specification](specification.md) — exactly what the 0.3 language rules do, with a grammar.
 - [Design documents](design/README.md) — proposals for the rest of the language and the [decisions needed](design/decisions-needed.md).
 
 ## Contributors and release maintainers
 - [Developer portal](../website/README.md) — generate the static website and preview the embedded playground.
 - [Approved 0.3 build plan](design/build-0.3.md) — planned grammar and implementation order.
+- [0.3 model patch diagnostic](benchmarks/vilok-0.3-patch-evaluation/README.md) - frozen baseline, acceptance harness, verified applicability results and limitations.
 - [Contributor guide](../CONTRIBUTING.md) — local setup, checks, and pull request workflow.
 - [Release checklist](release-checklist.md) — metrics, security review, packaging, and release notes template.
 - [Security testing](security-testing.md) — budgets, permission policy tests, measured performance and limitations.

@@ -210,11 +210,8 @@ fn malformed_and_excessive_programs_fail_check_before_running() {
     let deep = format!("{}end repeat\n", "repeat 1 times\n".repeat(33));
     let cases = [
         "show \"unmatched".to_string(),
-        "repeat -1 times\nend repeat".to_string(),
         "show 9223372036854775808".to_string(),
         "show \"bad\x07text\"".to_string(),
-        long_expression,
-        long_condition,
         deep,
     ];
     for source in cases {
@@ -223,6 +220,13 @@ fn malformed_and_excessive_programs_fail_check_before_running() {
             .expect("malformed program must fail check");
         assert!(error.contains("No steps ran."), "{error}");
     }
+    // Flat chains are valid 0.3 syntax and remain bounded by the source budget.
+    assert!(engine::check(&long_expression).is_ok());
+    assert!(engine::check(&long_condition).is_ok());
+    // Signed repeat counts are valid syntax in 0.3, but negative counts fail at runtime.
+    let (output, result) = run_with("repeat -1 times\nend repeat", "", &Budgets::default());
+    assert!(output.is_empty());
+    assert!(result.is_err());
 }
 
 #[test]

@@ -9,13 +9,13 @@ These notes record what was measured and tested on branch `work/host-budget-perm
 | Source budget, growing reader, detection byte, BOM/CRLF, invalid UTF-8, split multibyte, one-byte reader, host override | `src/budget/tests.rs`, `tests/budgets.rs`, `tests/security_cli.rs` |
 | One-byte answer reading, LF/CRLF/EOF, byte counting, split CRLF, retry and blank totals, exact 16-answer total, reset per run, output cap | `src/budget/tests.rs`, `tests/budgets.rs` |
 | Failed check executes no part of the program; oversized source and answer leave no output or later steps | `tests/budgets.rs`, `tests/security_cli.rs`, existing `tests/diagnostics.rs` |
-| WASM and browser pre-checks, allocation cap, check ignores answers, invalid UTF-8, exact answer boundary, recovery | `playground/tests/playground.test.mjs` |
+| Host budget boundaries and recovery in the browser runner | `tests/web.rs` and the WASM entry points in `src/wasm.rs` |
 | Default deny, typed operations, create versus overwrite, both ends of moves, per-action approval and same-scope batches, approval expiry, unattended refusal, script input cannot approve, path traversal, sibling prefix, case and Unicode, Windows device/UNC/ADS names, symlinks, junctions, links loops, directory swap and file change races, refusal keeps files | `src/permission/tests.rs` |
 | Malformed source, unmatched quotes, deep nesting, overflow, output growth and retry exits | existing `src/engine/tests.rs`, `tests/diagnostics.rs`, plus budget tests above |
 
 The permission tests use only an in-memory `SimFs`. They do not touch real files, secrets, the network, the shell or production data.
 
-## Commands run and results (Windows, 2026-12-26)
+## Original 0.2 branch measurements (Windows, 2026-12-26)
 
 Machine: Windows 10 build 26300, AMD64, 12 logical CPUs, Rust 1.99.1, Node 24.19.0, 0 third-party Cargo dependencies (`cargo tree --locked` shows only `vilok`).
 
@@ -30,7 +30,7 @@ Machine: Windows 10 build 26300, AMD64, 12 logical CPUs, Rust 1.99.1, Node 24.19
 | Website build and tests | `node website/build.mjs`, `node website/tests/website.test.mjs` | Pass; 23 artifacts, 659 links, 27 search entries, 20 deep links |
 | CLI examples | Release binary with `examples/price.vilok`, `examples/shopping.vilok` check, and `examples/quiz.vilok` with answer `10` | Pass: `25`, check passed, quiz hint printed |
 
-The independent 72-case 0.3 acceptance suite at `C:/1_SAJID/ViLok/ViLok-model-benchmark-2026-12-26/acceptance.py` targets the new 0.3 grammar. This branch starts from 0.2 main, so that suite is not expected to pass here; its expected outcomes were not changed.
+After integrating the 0.3 grammar and Rust web builder, the original benchmark rows above are historical, not measurements of this merged version. The independent 72-case 0.3 acceptance suite in `docs/benchmarks/vilok-0.3-patch-evaluation/acceptance.py` passed unchanged. The combined Windows run passed 145 Rust tests (90 library, 12 budgets, 6 CLI, 12 diagnostics, 9 examples, 4 security CLI, 12 web), format, Clippy (native and WASM), release and WASM builds. Rust web commands `cargo run --bin vilok-web -- playground-build`, `playground-test`, `website-build`, and `website-test` passed; 23 required artifacts, 660 links, 28 search entries and 21 playground deep links were verified. The existing WASM budget assertions were run against the compiled module without restoring the deleted Node test file. No interactive browser run was performed.
 
 macOS and Linux were not run locally. GitHub Actions must verify them. The permission model has platform-specific simulated tests for all three systems, but no real OS file backend exists yet.
 

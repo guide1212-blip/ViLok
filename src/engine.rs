@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::io::{BufRead, Write};
 use std::rc::Rc;
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PartialEq, Debug)]
 enum Kind {
     Number,
     Text,
@@ -18,21 +18,60 @@ enum Value {
     Text(Rc<str>),
 }
 
+impl Value {
+    fn as_text(&self) -> String {
+        match self {
+            Self::Text(text) => text.to_string(),
+            Self::Number(number) => number.to_string(),
+        }
+    }
+}
+
 enum Term<'a> {
     Literal(Value),
     Name(&'a str),
 }
 
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Sign {
+    Add,
+    Sub,
+    Mul,
+    With,
+}
+
 enum Expression<'a> {
     Single(Term<'a>),
-    Sum(Term<'a>, Term<'a>),
+    Chain(Sign, Vec<Expression<'a>>),
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum ComparisonOp {
+    Is,
+    IsNot,
+    MoreThan,
+    LessThan,
+    AtLeast,
+    AtMost,
+}
+
+struct Comparison<'a> {
+    left: Term<'a>,
+    op: ComparisonOp,
+    right: Term<'a>,
+}
+
+enum Condition<'a> {
+    Single(Comparison<'a>),
+    All(Vec<Comparison<'a>>),
+    Any(Vec<Comparison<'a>>),
 }
 
 enum Action<'a> {
     Set(&'a str, Expression<'a>),
     Show(Expression<'a>),
     Ask(&'a str, Kind),
-    If(Term<'a>, Term<'a>, Program<'a>, Program<'a>),
+    If(Condition<'a>, Program<'a>, Program<'a>),
     Repeat(Term<'a>, Program<'a>),
 }
 
@@ -60,21 +99,100 @@ impl Term<'_> {
     }
 }
 
+fn checked_math(sign: Sign, left: i64, right: i64) -> Result<i64, &'static str> {
+    match sign {
+        Sign::Add => left.checked_add(right).ok_or(if left < 0 && right < 0 {
+            "The result is too small."
+        } else {
+            "The result is too large."
+        }),
+        Sign::Sub => left.checked_sub(right).ok_or(if left < 0 {
+            "The result is too small."
+        } else {
+            "The result is too large."
+        }),
+        Sign::Mul => left.checked_mul(right).ok_or_else(|| {
+            let negative = (left < 0) ^ (right < 0);
+            if negative {
+                "The result is too small."
+            } else {
+                "The result is too large."
+            }
+        }),
+        Sign::With => unreachable!("with is handled as text"),
+    }
+}
+
 impl Expression<'_> {
     fn evaluate(&self, values: &Values) -> Result<Value, &'static str> {
         match self {
             Self::Single(term) => Ok(term.get(values)),
-            Self::Sum(left, right) => left
-                .number(values)
-                .checked_add(right.number(values))
-                .map(Value::Number)
-                .ok_or("The sum is too large. Use smaller numbers."),
+            Self::Chain(Sign::With, parts) => {
+                let mut joined = String::new();
+                for (index, part) in parts.iter().enumerate() {
+                    if index > 0 {
+                        joined.push(' ');
+                    }
+                    joined.push_str(&part.evaluate(values)?.as_text());
+                }
+                Ok(Value::Text(joined.into()))
+            }
+            Self::Chain(sign, parts) => {
+                let Value::Number(mut total) = parts[0].evaluate(values)? else {
+                    unreachable!("check requires a number here")
+                };
+                for part in &parts[1..] {
+                    let Value::Number(right) = part.evaluate(values)? else {
+                        unreachable!("check requires a number here")
+                    };
+                    total = checked_math(*sign, total, right)?;
+                }
+                Ok(Value::Number(total))
+            }
+        }
+    }
+}
+
+impl Comparison<'_> {
+    fn evaluate(&self, values: &Values) -> bool {
+        let left = self.left.get(values);
+        let right = self.right.get(values);
+        match self.op {
+            ComparisonOp::Is => left == right,
+            ComparisonOp::IsNot => left != right,
+            ComparisonOp::MoreThan => match (left, right) {
+                (Value::Number(a), Value::Number(b)) => a > b,
+                _ => unreachable!("check requires numbers here"),
+            },
+            ComparisonOp::LessThan => match (left, right) {
+                (Value::Number(a), Value::Number(b)) => a < b,
+                _ => unreachable!("check requires numbers here"),
+            },
+            ComparisonOp::AtLeast => match (left, right) {
+                (Value::Number(a), Value::Number(b)) => a >= b,
+                _ => unreachable!("check requires numbers here"),
+            },
+            ComparisonOp::AtMost => match (left, right) {
+                (Value::Number(a), Value::Number(b)) => a <= b,
+                _ => unreachable!("check requires numbers here"),
+            },
+        }
+    }
+}
+
+impl Condition<'_> {
+    fn evaluate(&self, values: &Values) -> bool {
+        match self {
+            Self::Single(comparison) => comparison.evaluate(values),
+            Self::All(comparisons) => comparisons.iter().all(|item| item.evaluate(values)),
+            Self::Any(comparisons) => comparisons.iter().any(|item| item.evaluate(values)),
         }
     }
 }
 
 fn whole(text: &str) -> Option<i64> {
-    if text.bytes().all(|b| b.is_ascii_digit()) {
+    let digits = text.strip_prefix('-').unwrap_or(text);
+    if !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) {
         text.parse().ok()
     } else {
         None
@@ -143,13 +261,7 @@ impl<'a> Run<'a, '_> {
                 if let Some(number) = whole(text.trim()) {
                     return Ok(Value::Number(number));
                 }
-                if writeln!(
-                    self.output,
-                    "Enter a whole number from 0 to {}. Try 5.",
-                    i64::MAX
-                )
-                .is_err()
-                {
+                if writeln!(self.output, "Enter a whole number, like 5 or -3.").is_err() {
                     return Err(self.write_error());
                 }
             } else if writeln!(self.output, "Enter plain text without control characters.").is_err()
@@ -194,14 +306,19 @@ impl<'a> Run<'a, '_> {
                     let answer = self.ask(name, *kind).map_err(|why| fail(&why))?;
                     self.values.insert(name, answer);
                 }
-                Action::If(left, right, yes, no) => {
-                    let equal = left.get(&self.values) == right.get(&self.values);
-                    self.block(if equal { yes } else { no })?;
+                Action::If(condition, yes, no) => {
+                    let matched = condition.evaluate(&self.values);
+                    self.block(if matched { yes } else { no })?;
                 }
                 Action::Repeat(times, body) => {
                     let total = times.number(&self.values);
-                    for i in 0..total {
-                        if i > 0 {
+                    if total < 0 {
+                        return Err(fail(
+                            "The repeat count cannot be negative. Use 0 or a positive number.",
+                        ));
+                    }
+                    for round in 0..total {
+                        if round > 0 {
                             self.count(*line)?;
                         }
                         self.block(body)?;

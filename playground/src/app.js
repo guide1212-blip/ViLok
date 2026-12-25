@@ -1,5 +1,11 @@
-import { tokenizeLine } from "./highlighter.js";
-import { EXAMPLES, LESSONS, AI_PROMPT_TEMPLATE } from "./content.js";
+import { loadWasm, writeUtf8, readUtf8 } from "./wasm.js";
+
+let wasm = null;
+let EXAMPLES = [];
+let LESSONS = [];
+let AI_PROMPT_TEMPLATE = "";
+let AI_INTRO = "";
+let AI_TIPS = [];
 
 const STORAGE_KEYS = {
   theme: "vilok-pg-theme",
@@ -52,7 +58,7 @@ let worker = null;
 let reqId = 0;
 let activeReqId = null;
 let isRunning = false;
-let currentExample = EXAMPLES[0];
+let currentExample = null;
 let dirty = false;
 let errorLine = null;
 let completedLessons = new Set();
@@ -216,6 +222,35 @@ function updateCursorStatus() {
   const before = els.codeEditor.value.slice(0, pos);
   const lines = before.split("\n");
   els.cursorStatus.textContent = `Ln ${lines.length}, Col ${lines[lines.length - 1].length + 1}`;
+}
+
+function readResult(exports) {
+  return readUtf8(exports, exports.vilok_result_ptr(), exports.vilok_result_len());
+}
+
+function tokenizeLine(line) {
+  if (!wasm) return [{ type: "plain", text: line }];
+  const buf = writeUtf8(wasm, line);
+  if (!buf) return [{ type: "plain", text: line }];
+  try {
+    wasm.vilok_tokenize_line(buf.ptr, buf.len);
+    return JSON.parse(readResult(wasm)).map(([type, text]) => ({ type, text }));
+  } catch {
+    return [{ type: "plain", text: line }];
+  } finally {
+    wasm.vilok_dealloc(buf.ptr, buf.len);
+  }
+}
+
+function shouldIndentLine(line) {
+  if (!wasm) return false;
+  const buf = writeUtf8(wasm, line);
+  if (!buf) return false;
+  try {
+    return wasm.vilok_should_indent(buf.ptr, buf.len) === 1;
+  } finally {
+    wasm.vilok_dealloc(buf.ptr, buf.len);
+  }
 }
 
 function renderEditor() {
@@ -460,7 +495,7 @@ function renderAiPanel() {
   h.textContent = "Prompt for AI assistants";
   const p = document.createElement("p");
   p.className = "res-desc";
-  p.textContent = "Copy this into ChatGPT, Claude, Gemini, or Copilot so it writes valid ViLok 0.2.0 code. Never share passwords, API keys, or private files.";
+  p.textContent = AI_INTRO;
 
   const pre = document.createElement("pre");
   pre.className = "res-code";
@@ -488,12 +523,7 @@ function renderAiPanel() {
   th.textContent = "Common AI mistakes to check";
   const ul = document.createElement("ul");
   ul.className = "res-desc";
-  for (const tip of [
-    "Curly quotes around text instead of straight double quotes.",
-    "Using else, ==, or comments (#) which ViLok 0.2.0 does not support.",
-    "Mixing text and numbers inside + instead of two separate show lines.",
-    "Forgetting end if or end repeat. Always click Check first."
-  ]) {
+  for (const tip of AI_TIPS) {
     const li = document.createElement("li");
     li.textContent = tip;
     ul.appendChild(li);
@@ -556,7 +586,7 @@ function handleEditorKeydown(event) {
     const currentLine = ta.value.slice(lineStart, start);
     const indentMatch = currentLine.match(/^\s*/);
     let indent = indentMatch ? indentMatch[0] : "";
-    if (/^\s*(if\s+(?:"[^"]*"|[A-Za-z0-9]+)\s+is\s+(?:"[^"]*"|[A-Za-z0-9]+)|otherwise|repeat\s+[A-Za-z0-9]+\s+times)\s*$/.test(currentLine)) {
+    if (shouldIndentLine(currentLine)) {
       indent += "    ";
     }
     event.preventDefault();
@@ -714,8 +744,24 @@ function wireEvents() {
   });
 }
 
-function init() {
+async function init() {
   loadStorage();
+  try {
+    wasm = await loadWasm();
+    wasm.vilok_playground_json();
+    const data = JSON.parse(readResult(wasm));
+    EXAMPLES = data.examples;
+    LESSONS = data.lessons;
+    AI_PROMPT_TEMPLATE = data.aiPrompt;
+    AI_INTRO = data.aiIntro;
+    AI_TIPS = data.aiTips;
+    currentExample = EXAMPLES[0];
+  } catch (err) {
+    setEngineStatus("WASM failed to load", true);
+    appendTerm("term-error", `Could not load the Rust/WASM module: ${err instanceof Error ? err.message : String(err)}`);
+    return;
+  }
+
   populateSelect();
   renderLessons();
   renderGallery();
