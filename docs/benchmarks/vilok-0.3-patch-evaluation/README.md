@@ -41,7 +41,23 @@ show x with 3
 
 The expected output is `2 3`. These failures demonstrate why passing a finite suite does not establish correctness. **No model-generated feature patch was integrated.**
 
-GPT-6.3 Astra also completed all four outputs. Strict applicability: **0/4**, corrupt hunks (names/notes line 40, integer arithmetic line 254, text joining line 125, comparisons line 67). A separate recheck against the exact baseline with recount accepted all four (4/4), compared with Flash at 2/4. This applies only to applicability; semantic testing was not yet scored for Astra at this snapshot.
+## GPT-6.3 Astra completed candidate review
+
+GPT-6.3 Astra completed all four outputs. Strict applicability: **0/4**, corrupt hunks (names/notes line 40, integer arithmetic line 254, text joining line 125, comparisons line 67). A separate recheck against the exact baseline with recount accepted all four (4/4), compared with Flash at 2/4. This does not change the strict score.
+
+Each recounted candidate was then reviewed, built and evaluated separately in an isolated Git root, with the parser source confirmed changed from the pinned baseline. All four release builds succeeded.
+
+| Feature | Cargo tests | Designated CLI checks |
+|---|---:|---:|
+| Names and notes | 32/32 | 21/21 |
+| Integer arithmetic | 32/32 | 21/22 |
+| Text joining | 32/32 | 8/8 |
+| Comparisons | 35/35 | 21/21 |
+| CLI total across separate candidates | - | 71/72 |
+
+The single failed acceptance assertion was the mixed-operator diagnostic. The program was correctly rejected before execution (exit 1); the frozen harness expects the literal substring "bracket", but the implementation reported: "Use parentheses to mix operators, like 2 + (3 * 4). No steps ran." The raw score remains 71/72. This is a diagnostic-wording mismatch, not an accepted invalid mixed-operator expression.
+
+These are four separate candidate builds, not one integrated implementation. Applicability and the finite suite do not establish merge readiness or interaction safety; no model-generated implementation was integrated.
 
 Other model runs: Claude Opus 5.5 errored before scoring due to a provider quota-reservation refusal; Gemini 4 Neon remains pending. Do not treat errors or pending records as scored failures. No claims of cross-model semantic superiority can be drawn.
 
