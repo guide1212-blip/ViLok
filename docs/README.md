@@ -31,6 +31,7 @@ Find the right guide for what you are doing.
 - [Release checklist](release-checklist.md) — metrics, security review, packaging, and release notes template.
 - [Security testing](security-testing.md) — budgets, permission policy tests, measured performance and limitations.
 - [Threat model](design/threat-model.md) — what is protected now, trust boundaries and path safety rules.
+- [Read-only capability proof](design/read-only-capability-proof.md) — isolated read-only policy proof, threat matrix and comparison.
 - [AI contributor rules](../AGENTS.md) — shared workflow for coding assistants.
 
 ## Editor users

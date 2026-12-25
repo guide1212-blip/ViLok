@@ -20,6 +20,7 @@ Everything in this folder is a **proposal** waiting for Sajid, except what [deci
 | [Program structure](program-structure.md) | Notes, tasks, private names, several files, add-ons |
 | [Error handling](error-handling.md) | Message shape, `try` / `otherwise`, when to retry |
 | [Permission language](permission-language.md) | `allow` lines, approval screens, risky steps |
+| [Read-only capability proof](read-only-capability-proof.md) | Strengthened policy, threat matrix, native Windows evidence, comparison and go/no-go criteria |
 | [Desktop apps](desktop-apps.md) | Windows, boxes, buttons, `when` |
 | [AI generation rules](ai-generation-rules.md) | Rules, common mistakes and evaluation tasks for AI-written ViLok |
 | [Roadmap](language-roadmap.md) | Feature scores and build order |

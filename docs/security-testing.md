@@ -11,9 +11,10 @@ These notes record what was measured and tested on the merged host budget layer 
 | Failed check executes no part of the program; oversized source and answer leave no output or later steps | `tests/budgets.rs`, `tests/security_cli.rs`, existing `tests/diagnostics.rs` |
 | Host budget boundaries, joined-text cap and recovery in the browser runner | `tests/web.rs`, `src/web/play.rs`, `web-ui/src/ingress.rs` and the WASM entry points in `src/wasm.rs` |
 | Default deny, typed operations, create versus overwrite, both ends of moves, per-action approval and same-scope batches, approval expiry, unattended refusal, script input cannot approve, path traversal, sibling prefix, case and Unicode, Windows device/UNC/ADS names, symlinks, junctions, links loops, directory swap and file change races, refusal keeps files | `src/permission/tests.rs` |
+| Read-only surface, frozen program identity, host/root binding, root identity replacement, mount crossings, hard-link aliases (including late links), barrier swaps, cancellation/EOF, changed file after authorization, no broad/write surface | `src/permission/read_only/tests.rs` |
 | Malformed source, unmatched quotes, mixed signs, deep blocks and brackets, overflow, negative repeat, output growth and retry exits | existing `src/engine/tests.rs`, `tests/diagnostics.rs`, plus budget tests above |
 
-The permission tests use only an in-memory `SimFs`. They do not touch real files, secrets, the network, the shell or production data.
+The permission policy and read-only tests use only an in-memory `SimFs`. They do not touch real files, secrets, the network, the shell or production data. Separate native proof runs used only disposable temporary roots and synthetic sentinels on Windows; see [the read-only capability proof](design/read-only-capability-proof.md).
 
 ## Original 0.2 branch measurements (Windows, 2026-12-26)
 
@@ -33,6 +34,20 @@ Machine: Windows 10 build 26300, AMD64, 12 logical CPUs, Rust 1.99.1, Node 24.19
 After integrating the 0.3 grammar and Rust web builder, the original benchmark rows above are historical, not measurements of this merged version. The joined-text update on `work/joined-text-budget` passed 147 Rust tests (90 library, 13 budgets, 6 CLI, 12 diagnostics, 9 examples, 4 security CLI, 13 web), format and Clippy (native and WASM). Rust web build and test commands passed, as described in the PR checks. No interactive browser run was performed.
 
 macOS and Linux were not run locally. GitHub Actions must verify them. The permission model has platform-specific simulated tests for all three systems, but no real OS file backend exists yet.
+
+## Read-only capability proof (Windows local run)
+
+The isolated read-only capability proof adds `src/permission/read_only.rs` and its tests without connecting file commands to the interpreter, adding production dependencies or adding unsafe code to the core. Full `cargo test --locked` passed 214 tests with 0 failures and 2 ignored: 157 library (including 50 permission tests: 36 policy and 14 read-only), 13 budgets, 6 CLI, 12 diagnostics, 9 examples, 4 security CLI and 13 web. `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`, `cargo build --locked --release`, a root WASM cdylib build, web-ui format/Clippy/WASM build, the frozen CLI harness (72/72), website build and tests and `git diff --check` all passed on this Windows host.
+
+Native evidence is separate from the simulation. On Windows x86_64 with Rust 1.99.1, two temporary proof programs ran only in disposable OS temp roots and deleted them:
+
+| Proof | Crates | Release `.exe` | Result |
+| --- | ---: | ---: | --- |
+| Empty baseline | 0 | 123,904 bytes | Reference |
+| cap-std 4.0.3 + cap-fs-ext 4.0.3 (safe Rust proof) | 16 unique | 368,640 bytes | Positive read, path/sibling/hard-link/junction refusals, barrier file-swap anchoring and outside sentinel passed; symlink, directory swap, root rename and mount crossing unverified on this host |
+| Minimal native Windows adapter (temp FFI) | 0 | 301,568 bytes | Same core checks passed, including junction refusal; symlink, mount crossing and root rename unverified |
+
+All cap-std tree licenses are MIT, Apache-2.0 or Apache-2.0 WITH LLVM-exception. The proof pins 4.0.3 for advisory GHSA-hp8f-xmx4-4qrg (fixed in 4.0.3/3.4.6); a full automated advisory audit was not run. Native Linux and macOS proof tests, real trusted prompts and a production adapter remain unverified. The public language is not sandboxed and file commands stay disabled. Go/no-go criteria and open choices for Sajid are in the [read-only capability proof](design/read-only-capability-proof.md).
 
 ## Performance measurements
 
@@ -67,6 +82,6 @@ Method: release binary `target/release/vilok.exe`, subprocess wall time in Pytho
 ## Limitations and next steps
 
 - Only Windows was tested locally. macOS and Linux real OS behavior is unverified.
-- The permission module is a simulation. Real path checks need operating-system anchored handles (for example directory-relative opens), junction and mount checks, and independent tests on all three platforms before file commands are enabled.
+- The permission module is a simulation, with a separate isolated read-only policy API and Windows temp-root native evidence in [the proof](design/read-only-capability-proof.md). Real path checks still need operating-system anchored handles (for example directory-relative opens), junction and mount checks, and independent tests on all three platforms before file commands are enabled.
 - There is no wall-clock run timer, list or total-memory budget, module recursion limit or call-depth limit yet. Single joined text values now have a host budget. These are recorded in the [threat model](design/threat-model.md).
 - The browser worker bounds input before encoding and Rust borrows answer bytes directly instead of copying them twice. Browser interactive tests were not run; only Node tests against the real WASM module and the built static files were run.

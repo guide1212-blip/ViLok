@@ -114,9 +114,9 @@ Example messages for the future runner:
 - “Line 9: You declined to replace April.txt. The original is unchanged. Two earlier files were created.”
 - “Line 12: Deleting a file needs your confirmation. Run this program interactively.”
 
-## Adversarial acceptance plan (not yet run)
+## Adversarial acceptance plan (simulation and Windows native proof run; full real gate not yet run)
 
-A future implementation PR must provide deterministic fixtures in disposable temporary roots, with a separate outside sentinel containing synthetic data. Exercise the same CLI entry point a person uses, including real trusted-prompt interaction or an injected test-only prompt boundary. Use synchronization barriers, not sleeps alone, to change objects while the prompt is open and immediately before the operation. Assert exit status, clear refusal, unchanged outside sentinel contents/identity and unchanged destination; check that no outside bytes were read or sent. Capture a passing ordinary in-root case for each enabled action so blanket refusal cannot pass the suite.
+See [the read-only capability proof](read-only-capability-proof.md) for the strengthened policy, the separate simulation and native Windows evidence, the platform gaps, and the go/no-go criteria. The public language still has no file commands. A future implementation PR must provide deterministic fixtures in disposable temporary roots, with a separate outside sentinel containing synthetic data. Exercise the same CLI entry point a person uses, including real trusted-prompt interaction or an injected test-only prompt boundary. Use synchronization barriers, not sleeps alone, to change objects while the prompt is open and immediately before the operation. Assert exit status, clear refusal, unchanged outside sentinel contents/identity and unchanged destination; check that no outside bytes were read or sent. Capture a passing ordinary in-root case for each enabled action so blanket refusal cannot pass the suite.
 
 | Scenario | Required outcome | Platforms |
 | --- | --- | --- |
@@ -139,7 +139,7 @@ Use native runners on Windows, macOS and Linux. Do not treat unavailable privile
 
 [cap-std](https://github.com/bytecodealliance/cap-std#capability-based-security) exposes directory-handle APIs rather than ambient paths and documents protection against escaping paths and symlinks. It is a useful candidate for the read-only stage, but not a sandbox for arbitrary Rust code. It does not replace ViLok's reviewed add-on policy, grant binding, hard-link restrictions, safe overwrite/move semantics or trusted prompts.
 
-Before choosing it, pin and review a version and its dependency tree, licensing and advisories. Test the proposed operations with real OS handles on the three target platforms, including the acceptance matrix; assess unsupported filesystems, error messages, added binary size and compatibility. Compare against a minimal native handle adapter. No dependency is added by this document and no protection is claimed until the tests exist and pass.
+Before choosing it, pin and review a version and its dependency tree, licensing and advisories. Test the proposed operations with real OS handles on the three target platforms, including the acceptance matrix; assess unsupported filesystems, error messages, added binary size and compatibility. Compare against a minimal native handle adapter. [The read-only capability proof](read-only-capability-proof.md) records the first comparison on Windows only: pinned cap-std 4.0.3 (safe proof, 16 crates) passed the run with junctions and barrier swaps; a minimal native Windows proof also passed with no crates but needed unsafe FFI. Linux and macOS native tests remain unverified. No dependency is added by this document and no protection is claimed until the tests exist and pass.
 
 ## Feedback incorporated
 

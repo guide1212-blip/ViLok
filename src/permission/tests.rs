@@ -122,8 +122,22 @@ fn move_file(from: &str, to: &str) -> ScriptAction {
     }
 }
 
+fn sample_program() -> FrozenProgram {
+    FrozenProgram::freeze(b"show \"ok\"\n".to_vec())
+}
+
+fn start<'a>(
+    cfg: &HostConfig,
+    fs: &SimFs,
+    request: &PermissionRequest,
+    approval: &'a mut dyn TrustedApproval,
+) -> Result<RunSession<'a>, PermissionError> {
+    RunSession::start(cfg, fs, &sample_program(), request, approval)
+}
+
 fn declarations(items: &[Declaration]) -> PermissionRequest {
-    PermissionRequest::from_declarations(&config(Platform::Linux), items).unwrap()
+    PermissionRequest::from_declarations(&config(Platform::Linux), &sample_program(), items)
+        .unwrap()
 }
 
 fn linux_declaration(operation: Operation, folder: &str) -> Declaration {
@@ -136,10 +150,10 @@ fn linux_declaration(operation: Operation, folder: &str) -> Declaration {
 #[test]
 fn default_deny_without_grants_or_approval() {
     let cfg = config(Platform::Linux);
-    let request = PermissionRequest::from_declarations(&cfg, &[]).unwrap();
+    let request = PermissionRequest::from_declarations(&cfg, &sample_program(), &[]).unwrap();
     let mut approval = ScriptedApproval::allow(&[]);
-    let mut session = RunSession::start(&cfg, &request, &mut approval).unwrap();
     let mut fs = sample_fs(Platform::Linux);
+    let mut session = start(&cfg, &fs, &request, &mut approval).unwrap();
     let before = fs.contents(&["Users", "ada", "Downloads", "a.txt"]);
     assert!(matches!(
         session.perform(&mut fs, &read("Downloads/a.txt")),
@@ -167,7 +181,7 @@ fn unattended_refuses_the_run_instead_of_guessing() {
     let fs = sample_fs(Platform::Linux);
     let mut approval = Unattended;
     assert_eq!(
-        RunSession::start(&cfg, &request, &mut approval).err(),
+        start(&cfg, &fs, &request, &mut approval).err(),
         Some(PermissionError::RunDenied)
     );
     assert_eq!(
@@ -184,9 +198,10 @@ fn declining_the_first_screen_runs_nothing() {
         linux_declaration(Operation::Read, "Downloads"),
         linux_declaration(Operation::Delete, "Downloads"),
     ]);
+    let fs = sample_fs(Platform::Linux);
     let mut approval = DenyAll;
     assert_eq!(
-        RunSession::start(&cfg, &request, &mut approval).err(),
+        start(&cfg, &fs, &request, &mut approval).err(),
         Some(PermissionError::RunDenied)
     );
     assert_eq!(
@@ -200,6 +215,7 @@ fn approval_screen_lists_every_grant_in_plain_english() {
     let cfg = config(Platform::Linux);
     let request = PermissionRequest::from_declarations(
         &cfg,
+        &sample_program(),
         &[
             linux_declaration(Operation::Read, "Downloads"),
             Declaration::Move {
@@ -225,8 +241,8 @@ fn each_verb_grants_only_its_own_operation() {
     let cfg = config(Platform::Linux);
     let request = declarations(&[linux_declaration(Operation::Read, "Downloads")]);
     let mut approval = ScriptedApproval::allow(&[]);
-    let mut session = RunSession::start(&cfg, &request, &mut approval).unwrap();
     let mut fs = sample_fs(Platform::Linux);
+    let mut session = start(&cfg, &fs, &request, &mut approval).unwrap();
     assert_eq!(
         session.perform(&mut fs, &read("Downloads/a.txt")).unwrap(),
         Outcome::Read(b"alpha".to_vec())
@@ -262,8 +278,8 @@ fn create_cannot_overwrite_an_existing_file() {
         linux_declaration(Operation::Change, "Downloads"),
     ]);
     let mut approval = ScriptedApproval::allow(&[ActionVote::AllowOnce]);
-    let mut session = RunSession::start(&cfg, &request, &mut approval).unwrap();
     let mut fs = sample_fs(Platform::Linux);
+    let mut session = start(&cfg, &fs, &request, &mut approval).unwrap();
     assert_eq!(
         session
             .perform(&mut fs, &create("Downloads/new.txt", "new"))
@@ -307,6 +323,7 @@ fn move_requires_both_ends_and_a_separate_change_grant_for_overwrite() {
     let cfg = config(Platform::Linux);
     let request = PermissionRequest::from_declarations(
         &cfg,
+        &sample_program(),
         &[Declaration::Move {
             from: "Downloads".into(),
             to: "Pictures".into(),
@@ -314,8 +331,8 @@ fn move_requires_both_ends_and_a_separate_change_grant_for_overwrite() {
     )
     .unwrap();
     let mut approval = ScriptedApproval::allow(&[ActionVote::AllowOnce]);
-    let mut session = RunSession::start(&cfg, &request, &mut approval).unwrap();
     let mut fs = sample_fs(Platform::Linux);
+    let mut session = start(&cfg, &fs, &request, &mut approval).unwrap();
 
     assert_eq!(
         session
@@ -374,6 +391,7 @@ fn move_overwrite_requires_prompt_and_refusal_keeps_both_files() {
     let cfg = config(Platform::Linux);
     let request = PermissionRequest::from_declarations(
         &cfg,
+        &sample_program(),
         &[
             Declaration::Move {
                 from: "Downloads".into(),
@@ -384,8 +402,8 @@ fn move_overwrite_requires_prompt_and_refusal_keeps_both_files() {
     )
     .unwrap();
     let mut approval = ScriptedApproval::allow(&[ActionVote::Deny]);
-    let mut session = RunSession::start(&cfg, &request, &mut approval).unwrap();
     let mut fs = sample_fs(Platform::Linux);
+    let mut session = start(&cfg, &fs, &request, &mut approval).unwrap();
     assert_eq!(
         session
             .perform(&mut fs, &move_file("Downloads/a.txt", "Pictures/keep.txt"))
@@ -423,8 +441,8 @@ fn risky_steps_ask_each_time_unless_same_scope_batch_is_approved() {
         ActionVote::Deny,
         ActionVote::Deny,
     ]);
-    let mut session = RunSession::start(&cfg, &request, &mut approval).unwrap();
     let mut fs = sample_fs(Platform::Linux);
+    let mut session = start(&cfg, &fs, &request, &mut approval).unwrap();
 
     assert_eq!(
         session
@@ -476,8 +494,8 @@ fn batch_approval_for_overwrite_stays_in_one_folder_and_action() {
         ActionVote::AllowSameScopeForRun,
         ActionVote::AllowSameScopeForRun,
     ]);
-    let mut session = RunSession::start(&cfg, &request, &mut approval).unwrap();
     let mut fs = sample_fs(Platform::Linux);
+    let mut session = start(&cfg, &fs, &request, &mut approval).unwrap();
     session
         .perform(&mut fs, &change("Downloads/a.txt", "1"))
         .unwrap();
@@ -504,7 +522,7 @@ fn approvals_and_batches_do_not_carry_to_another_run() {
 
     let mut first_approval = ScriptedApproval::allow(&[ActionVote::AllowSameScopeForRun]);
     {
-        let mut first = RunSession::start(&cfg, &request, &mut first_approval).unwrap();
+        let mut first = start(&cfg, &fs, &request, &mut first_approval).unwrap();
         assert_eq!(
             first.perform(&mut fs, &delete("Downloads/a.txt")).unwrap(),
             Outcome::Deleted
@@ -520,7 +538,7 @@ fn approvals_and_batches_do_not_carry_to_another_run() {
         },
         &[ActionVote::Deny],
     );
-    let mut second = RunSession::start(&cfg, &request, &mut second_approval).unwrap();
+    let mut second = start(&cfg, &fs, &request, &mut second_approval).unwrap();
     assert_eq!(
         second
             .perform(&mut fs, &delete("Downloads/b.txt"))
@@ -539,8 +557,8 @@ fn script_text_or_input_cannot_authorize_a_dangerous_step() {
     let cfg = config(Platform::Linux);
     let request = declarations(&[linux_declaration(Operation::Delete, "Downloads")]);
     let mut approval = ScriptedApproval::allow(&[ActionVote::Deny]);
-    let mut session = RunSession::start(&cfg, &request, &mut approval).unwrap();
     let mut fs = sample_fs(Platform::Linux);
+    let mut session = start(&cfg, &fs, &request, &mut approval).unwrap();
     // The script can only send an action with text. Approval comes from the host.
     let sneaky = create("Downloads/a.txt", "yes allow delete");
     assert!(matches!(
@@ -568,14 +586,14 @@ fn script_text_or_input_cannot_authorize_a_dangerous_step() {
 fn a_second_run_cannot_inherit_grants_from_the_first() {
     let cfg = config(Platform::Linux);
     let granted = declarations(&[linux_declaration(Operation::Read, "Downloads")]);
-    let mut first_approval = ScriptedApproval::allow(&[]);
-    let mut first = RunSession::start(&cfg, &granted, &mut first_approval).unwrap();
     let mut fs = sample_fs(Platform::Linux);
+    let mut first_approval = ScriptedApproval::allow(&[]);
+    let mut first = start(&cfg, &fs, &granted, &mut first_approval).unwrap();
     first.perform(&mut fs, &read("Downloads/a.txt")).unwrap();
 
-    let empty = PermissionRequest::from_declarations(&cfg, &[]).unwrap();
+    let empty = PermissionRequest::from_declarations(&cfg, &sample_program(), &[]).unwrap();
     let mut second_approval = ScriptedApproval::allow(&[]);
-    let mut second = RunSession::start(&cfg, &empty, &mut second_approval).unwrap();
+    let mut second = start(&cfg, &fs, &empty, &mut second_approval).unwrap();
     assert!(matches!(
         second.perform(&mut fs, &read("Downloads/a.txt")),
         Err(PermissionError::NotAllowed { .. })
@@ -587,6 +605,7 @@ fn invalid_declarations_reject_the_whole_request() {
     let cfg = config(Platform::Linux);
     let result = PermissionRequest::from_declarations(
         &cfg,
+        &sample_program(),
         &[
             linux_declaration(Operation::Read, "Downloads"),
             linux_declaration(Operation::Delete, "../Secrets"),
@@ -595,6 +614,7 @@ fn invalid_declarations_reject_the_whole_request() {
     assert!(matches!(result, Err(PermissionError::InvalidPath(_))));
     let result = PermissionRequest::from_declarations(
         &cfg,
+        &sample_program(),
         &[Declaration::In {
             operation: Operation::Move,
             folder: "Downloads".into(),
@@ -626,6 +646,7 @@ fn parent_traversal_and_absolute_or_device_paths_are_rejected() {
         ] {
             let request = PermissionRequest::from_declarations(
                 &config(platform),
+                &sample_program(),
                 &[linux_declaration(Operation::Read, bad)],
             );
             assert!(
@@ -639,10 +660,15 @@ fn parent_traversal_and_absolute_or_device_paths_are_rejected() {
 #[test]
 fn windows_trailing_dot_and_reserved_names_are_also_rejected_for_actions() {
     let cfg = config(Platform::Windows);
-    let request = declarations(&[linux_declaration(Operation::Read, "Downloads")]);
+    let request = PermissionRequest::from_declarations(
+        &cfg,
+        &sample_program(),
+        &[linux_declaration(Operation::Read, "Downloads")],
+    )
+    .unwrap();
     let mut approval = ScriptedApproval::allow(&[]);
-    let mut session = RunSession::start(&cfg, &request, &mut approval).unwrap();
     let mut fs = sample_fs(Platform::Windows);
+    let mut session = start(&cfg, &fs, &request, &mut approval).unwrap();
     for bad in [
         "Downloads/a.txt.",
         "Downloads/a.txt ",
@@ -667,8 +693,8 @@ fn sibling_prefix_is_not_inside_a_grant() {
     let cfg = config(Platform::Linux);
     let request = declarations(&[linux_declaration(Operation::Read, "Reports")]);
     let mut approval = ScriptedApproval::allow(&[]);
-    let mut session = RunSession::start(&cfg, &request, &mut approval).unwrap();
     let mut fs = sample_fs(Platform::Linux);
+    let mut session = start(&cfg, &fs, &request, &mut approval).unwrap();
     fs.add_file(&["Users", "ada", "Reports-old", "leak.txt"], b"leak");
     assert_eq!(
         session
@@ -693,6 +719,7 @@ fn case_and_unicode_rules_follow_the_platform() {
     let cfg = HostConfig::new(Platform::Windows, &["Users", "ada"], &[]);
     let request = PermissionRequest::from_declarations(
         &cfg,
+        &sample_program(),
         &[
             linux_declaration(Operation::Read, "downloads"),
             linux_declaration(Operation::Read, "Café"),
@@ -700,7 +727,7 @@ fn case_and_unicode_rules_follow_the_platform() {
     )
     .unwrap();
     let mut approval = ScriptedApproval::allow(&[]);
-    let mut session = RunSession::start(&cfg, &request, &mut approval).unwrap();
+    let mut session = start(&cfg, &windows, &request, &mut approval).unwrap();
     assert_eq!(
         session
             .perform(&mut windows, &read("Downloads/a.txt"))
@@ -723,24 +750,27 @@ fn case_and_unicode_rules_follow_the_platform() {
 
     let linux = sample_fs(Platform::Linux);
     let cfg = config(Platform::Linux);
-    let request = declarations(&[linux_declaration(Operation::Read, "downloads")]);
+    let request = declarations(&[linux_declaration(Operation::Read, "Downloads")]);
     let mut approval = ScriptedApproval::allow(&[]);
-    let mut session = RunSession::start(&cfg, &request, &mut approval).unwrap();
     let mut fs = linux;
+    let mut session = start(&cfg, &fs, &request, &mut approval).unwrap();
     assert_eq!(
-        session
-            .perform(&mut fs, &read("Downloads/a.txt"))
-            .unwrap_err(),
-        PermissionError::NotAllowed {
-            line: 1,
-            operation: Operation::Read,
-        }
+        session.perform(&mut fs, &read("Downloads/a.txt")).unwrap(),
+        Outcome::Read(b"alpha".to_vec())
     );
+    // Linux does not fold case, so the differently cased name does not exist.
     assert_eq!(
         session
             .perform(&mut fs, &read("downloads/a.txt"))
             .unwrap_err(),
         PermissionError::NotFound
+    );
+    // A grant that spells a missing folder cannot be approved on Linux.
+    let missing = declarations(&[linux_declaration(Operation::Read, "downloads")]);
+    let mut missing_approval = ScriptedApproval::allow(&[]);
+    assert_eq!(
+        start(&cfg, &fs, &missing, &mut missing_approval).err(),
+        Some(PermissionError::NotFound)
     );
 }
 
@@ -749,14 +779,15 @@ fn host_can_grant_an_explicit_external_root_but_script_cannot_widen_it() {
     let cfg = windows_config();
     let request = PermissionRequest::from_declarations(
         &cfg,
+        &sample_program(),
         &[linux_declaration(Operation::Read, "Pictures")],
     )
     .unwrap();
-    let mut approval = ScriptedApproval::allow(&[]);
-    let mut session = RunSession::start(&cfg, &request, &mut approval).unwrap();
     let mut fs = SimFs::new(Platform::Windows);
     fs.add_file(&["Volumes", "D", "Pictures", "photo.jpg"], b"photo");
     fs.add_file(&["Volumes", "D", "Elsewhere", "hidden.txt"], b"hidden");
+    let mut approval = ScriptedApproval::allow(&[]);
+    let mut session = start(&cfg, &fs, &request, &mut approval).unwrap();
     assert_eq!(
         session
             .perform(&mut fs, &read("Pictures/photo.jpg"))
@@ -773,12 +804,12 @@ fn host_can_grant_an_explicit_external_root_but_script_cannot_widen_it() {
 }
 
 #[test]
-fn symlink_escape_is_denied_and_in_scope_link_reads_the_real_target() {
+fn symlinks_are_denied_even_inside_the_grant() {
     let cfg = config(Platform::Linux);
     let request = declarations(&[linux_declaration(Operation::Read, "Downloads")]);
     let mut approval = ScriptedApproval::allow(&[]);
-    let mut session = RunSession::start(&cfg, &request, &mut approval).unwrap();
     let mut fs = sample_fs(Platform::Linux);
+    let mut session = start(&cfg, &fs, &request, &mut approval).unwrap();
     fs.add_link(
         &["Users", "ada", "Downloads", "escape"],
         &["..", "Secrets", "key.txt"],
@@ -791,26 +822,26 @@ fn symlink_escape_is_denied_and_in_scope_link_reads_the_real_target() {
     );
     assert!(matches!(
         session.perform(&mut fs, &read("Downloads/escape")),
-        Err(PermissionError::NotAllowed {
-            operation: Operation::Read,
-            ..
-        })
+        Err(PermissionError::UnsafeTarget(_))
     ));
-    assert_eq!(
-        session
-            .perform(&mut fs, &read("Downloads/alias.txt"))
-            .unwrap(),
-        Outcome::Read(b"alpha".to_vec())
-    );
+    assert!(matches!(
+        session.perform(&mut fs, &read("Downloads/alias.txt")),
+        Err(PermissionError::UnsafeTarget(_))
+    ));
 }
 
 #[test]
 fn junction_and_device_or_unc_links_are_refused() {
     let cfg = windows_config();
-    let request = declarations(&[linux_declaration(Operation::Read, "Downloads")]);
+    let request = PermissionRequest::from_declarations(
+        &cfg,
+        &sample_program(),
+        &[linux_declaration(Operation::Read, "Downloads")],
+    )
+    .unwrap();
     let mut approval = ScriptedApproval::allow(&[]);
-    let mut session = RunSession::start(&cfg, &request, &mut approval).unwrap();
     let mut fs = sample_fs(Platform::Windows);
+    let mut session = start(&cfg, &fs, &request, &mut approval).unwrap();
     fs.add_file(&["Volumes", "D", "Elsewhere", "hidden.txt"], b"hidden");
     fs.add_junction(
         &["Users", "ada", "Downloads", "out"],
@@ -818,7 +849,7 @@ fn junction_and_device_or_unc_links_are_refused() {
     );
     assert!(matches!(
         session.perform(&mut fs, &read("Downloads/out/hidden.txt")),
-        Err(PermissionError::NotAllowed { .. })
+        Err(PermissionError::UnsafeTarget(_))
     ));
 
     fs.add_link(
@@ -843,6 +874,7 @@ fn folder_swap_after_approval_is_refused_without_partial_move() {
     let cfg = config(Platform::Linux);
     let request = PermissionRequest::from_declarations(
         &cfg,
+        &sample_program(),
         &[Declaration::Move {
             from: "Downloads".into(),
             to: "Pictures".into(),
@@ -850,8 +882,8 @@ fn folder_swap_after_approval_is_refused_without_partial_move() {
     )
     .unwrap();
     let mut approval = ScriptedApproval::allow(&[]);
-    let mut session = RunSession::start(&cfg, &request, &mut approval).unwrap();
     let mut fs = sample_fs(Platform::Linux);
+    let mut session = start(&cfg, &fs, &request, &mut approval).unwrap();
     fs.add_file(&["Users", "ada", "Elsewhere", "a.txt"], b"outside");
 
     let authorized = session
@@ -884,8 +916,8 @@ fn changed_file_after_delete_approval_is_refused_and_original_kept() {
     let cfg = config(Platform::Linux);
     let request = declarations(&[linux_declaration(Operation::Delete, "Downloads")]);
     let mut approval = ScriptedApproval::allow(&[ActionVote::AllowOnce]);
-    let mut session = RunSession::start(&cfg, &request, &mut approval).unwrap();
     let mut fs = sample_fs(Platform::Linux);
+    let mut session = start(&cfg, &fs, &request, &mut approval).unwrap();
     let authorized = session.authorize(&fs, &delete("Downloads/a.txt")).unwrap();
     // Another process replaces the file with new content before deletion.
     fs.add_file(&["Users", "ada", "Downloads", "a.txt"], b"new content");
@@ -903,10 +935,14 @@ fn changed_file_after_delete_approval_is_refused_and_original_kept() {
 #[test]
 fn broad_read_requires_explicit_typed_confirmation() {
     let cfg = config(Platform::Linux);
-    let request = PermissionRequest::from_declarations(&cfg, &[Declaration::Everywhere]).unwrap();
+    let request =
+        PermissionRequest::from_declarations(&cfg, &sample_program(), &[Declaration::Everywhere])
+            .unwrap();
     assert!(request.needs_broad_confirmation());
     assert_eq!(request.summary(), vec!["Read files everywhere".to_string()]);
 
+    let mut fs = SimFs::new(Platform::Linux);
+    fs.add_file(&["Users", "ada", "Anything", "a.txt"], b"any");
     let mut no_typed = ScriptedApproval::new(
         RunVote::Allow {
             acknowledge_broad: false,
@@ -914,7 +950,7 @@ fn broad_read_requires_explicit_typed_confirmation() {
         &[],
     );
     assert_eq!(
-        RunSession::start(&cfg, &request, &mut no_typed).err(),
+        start(&cfg, &fs, &request, &mut no_typed).err(),
         Some(PermissionError::BroadNotConfirmed)
     );
 
@@ -924,9 +960,7 @@ fn broad_read_requires_explicit_typed_confirmation() {
         },
         &[],
     );
-    let mut session = RunSession::start(&cfg, &request, &mut typed).unwrap();
-    let mut fs = SimFs::new(Platform::Linux);
-    fs.add_file(&["Users", "ada", "Anything", "a.txt"], b"any");
+    let mut session = start(&cfg, &fs, &request, &mut typed).unwrap();
     assert_eq!(
         session.perform(&mut fs, &read("Anything/a.txt")).unwrap(),
         Outcome::Read(b"any".to_vec())
@@ -938,8 +972,8 @@ fn refusal_in_one_folder_leaves_prior_completed_work_only() {
     let cfg = config(Platform::Linux);
     let request = declarations(&[linux_declaration(Operation::Delete, "Downloads")]);
     let mut approval = ScriptedApproval::allow(&[ActionVote::AllowOnce, ActionVote::Deny]);
-    let mut session = RunSession::start(&cfg, &request, &mut approval).unwrap();
     let mut fs = sample_fs(Platform::Linux);
+    let mut session = start(&cfg, &fs, &request, &mut approval).unwrap();
     session
         .perform(&mut fs, &delete("Downloads/a.txt"))
         .unwrap();
@@ -962,8 +996,8 @@ fn read_does_not_expose_missing_or_directory_paths() {
     let cfg = config(Platform::Linux);
     let request = declarations(&[linux_declaration(Operation::Read, "Downloads")]);
     let mut approval = ScriptedApproval::allow(&[]);
-    let mut session = RunSession::start(&cfg, &request, &mut approval).unwrap();
     let mut fs = sample_fs(Platform::Linux);
+    let mut session = start(&cfg, &fs, &request, &mut approval).unwrap();
     assert_eq!(
         session
             .perform(&mut fs, &read("Downloads/missing.txt"))
@@ -975,5 +1009,384 @@ fn read_does_not_expose_missing_or_directory_paths() {
             .perform(&mut fs, &read("Downloads/old"))
             .unwrap_err(),
         PermissionError::WrongKind
+    );
+}
+
+#[test]
+fn frozen_program_uses_sha256_and_blocks_changed_bytes() {
+    let empty = ProgramId {
+        len: 0,
+        sha256: sha256(b""),
+    };
+    assert_eq!(
+        empty.hex(),
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    );
+    let abc = ProgramId {
+        len: 3,
+        sha256: sha256(b"abc"),
+    };
+    assert_eq!(
+        abc.hex(),
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    );
+    let cfg = config(Platform::Linux);
+    let original =
+        FrozenProgram::freeze(b"allow reading files in \"Downloads\"\nshow \"a\"\n".to_vec());
+    let request = PermissionRequest::from_declarations(
+        &cfg,
+        &original,
+        &[linux_declaration(Operation::Read, "Downloads")],
+    )
+    .unwrap();
+    assert_eq!(request.program_id(), original.id());
+    let changed =
+        FrozenProgram::freeze(b"allow reading files in \"Downloads\"\nshow \"b\"\n".to_vec());
+    let fs = sample_fs(Platform::Linux);
+    let mut approval = ScriptedApproval::allow(&[]);
+    assert_eq!(
+        RunSession::start(&cfg, &fs, &changed, &request, &mut approval).err(),
+        Some(PermissionError::ProgramChanged)
+    );
+    assert_eq!(approval.run_requests.len(), 0);
+    let mut approval = ScriptedApproval::allow(&[]);
+    let session = RunSession::start(&cfg, &fs, &original, &request, &mut approval).unwrap();
+    assert_eq!(session.program_bytes(), original.bytes());
+    assert_eq!(session.program_id(), original.id());
+    assert_eq!(approval.run_requests.len(), 1);
+}
+
+#[test]
+fn host_configuration_and_platform_are_bound_to_the_request() {
+    let linux_cfg = config(Platform::Linux);
+    let program = sample_program();
+    let request = PermissionRequest::from_declarations(
+        &linux_cfg,
+        &program,
+        &[linux_declaration(Operation::Read, "Downloads")],
+    )
+    .unwrap();
+    let windows_fs = sample_fs(Platform::Windows);
+    let mut approval = ScriptedApproval::allow(&[]);
+    assert_eq!(
+        RunSession::start(&linux_cfg, &windows_fs, &program, &request, &mut approval).err(),
+        Some(PermissionError::UnsafeTarget(
+            "The file system model and host policy use different platform rules."
+        ))
+    );
+    let other_cfg = HostConfig::new(Platform::Linux, &["Users", "grace"], &[]);
+    let fs = sample_fs(Platform::Linux);
+    assert_eq!(
+        RunSession::start(&other_cfg, &fs, &program, &request, &mut approval).err(),
+        Some(PermissionError::HostChanged)
+    );
+    let unsafe_cfg = HostConfig::new(Platform::Linux, &["Users", "..", "ada"], &[]);
+    assert!(matches!(
+        PermissionRequest::from_declarations(&unsafe_cfg, &program, &[]),
+        Err(PermissionError::InvalidPath(_))
+    ));
+    let unsafe_override = HostConfig::new(
+        Platform::Windows,
+        &["Users", "ada"],
+        &[("Pictures", &["C:", "..", "Windows"])],
+    );
+    assert!(matches!(
+        PermissionRequest::from_declarations(&unsafe_override, &program, &[]),
+        Err(PermissionError::InvalidPath(_))
+    ));
+}
+
+#[test]
+fn ambiguous_case_variant_overrides_fail_closed() {
+    let cfg = HostConfig::new(
+        Platform::Windows,
+        &["Users", "ada"],
+        &[
+            ("Pictures", &["Volumes", "D", "Pictures"]),
+            ("PICTURES", &["Volumes", "E", "Pictures"]),
+        ],
+    );
+    assert!(matches!(
+        PermissionRequest::from_declarations(&cfg, &sample_program(), &[]),
+        Err(PermissionError::InvalidPath(_))
+    ));
+}
+
+#[test]
+fn move_across_a_mount_is_refused_before_mutation() {
+    let cfg = HostConfig::new(
+        Platform::Linux,
+        &["Users", "ada"],
+        &[("Archive", &["mnt", "archive"])],
+    );
+    let request = PermissionRequest::from_declarations(
+        &cfg,
+        &sample_program(),
+        &[Declaration::Move {
+            from: "Downloads".into(),
+            to: "Archive".into(),
+        }],
+    )
+    .unwrap();
+    let mut fs = sample_fs(Platform::Linux);
+    fs.add_dir(&["mnt", "archive"]);
+    fs.add_mount_point(&["mnt"]);
+    assert_ne!(
+        fs.mount_id(&["Users", "ada", "Downloads"]),
+        fs.mount_id(&["mnt", "archive"])
+    );
+    let mut approval = ScriptedApproval::allow(&[]);
+    let mut session = start(&cfg, &fs, &request, &mut approval).unwrap();
+    assert_eq!(
+        session
+            .perform(&mut fs, &move_file("Downloads/a.txt", "Archive/a.txt"))
+            .unwrap_err(),
+        PermissionError::UnsafeTarget("A move cannot cross a mount or volume boundary.")
+    );
+    assert!(fs.exists(&["Users", "ada", "Downloads", "a.txt"]));
+    assert!(!fs.exists(&["mnt", "archive", "a.txt"]));
+}
+
+#[test]
+fn approved_folder_identity_change_is_refused() {
+    let cfg = config(Platform::Linux);
+    let request = declarations(&[linux_declaration(Operation::Read, "Downloads")]);
+    let mut fs = sample_fs(Platform::Linux);
+    let mut approval = ScriptedApproval::allow(&[]);
+    let mut session = start(&cfg, &fs, &request, &mut approval).unwrap();
+    assert_eq!(
+        session.perform(&mut fs, &read("Downloads/a.txt")).unwrap(),
+        Outcome::Read(b"alpha".to_vec())
+    );
+    fs.replace_with_plain_dir(&["Users", "ada", "Downloads"]);
+    fs.add_file(&["Users", "ada", "Downloads", "a.txt"], b"new");
+    assert_eq!(
+        session
+            .perform(&mut fs, &read("Downloads/a.txt"))
+            .unwrap_err(),
+        PermissionError::FolderChanged { line: 1 }
+    );
+    assert_eq!(
+        fs.contents(&["Users", "ada", "Downloads", "a.txt"]),
+        Some(b"new".to_vec())
+    );
+}
+
+#[test]
+fn mount_boundary_inside_grant_is_refused() {
+    let cfg = config(Platform::Linux);
+    let request = declarations(&[linux_declaration(Operation::Read, "Downloads")]);
+    let mut fs = sample_fs(Platform::Linux);
+    fs.add_file(
+        &["Users", "ada", "Downloads", "other", "mounted.txt"],
+        b"mounted",
+    );
+    fs.add_mount_point(&["Users", "ada", "Downloads", "other"]);
+    assert_ne!(
+        fs.mount_id(&["Users", "ada", "Downloads"]),
+        fs.mount_id(&["Users", "ada", "Downloads", "other"])
+    );
+    let mut approval = ScriptedApproval::allow(&[]);
+    let mut session = start(&cfg, &fs, &request, &mut approval).unwrap();
+    assert_eq!(
+        session.perform(&mut fs, &read("Downloads/a.txt")).unwrap(),
+        Outcome::Read(b"alpha".to_vec())
+    );
+    assert!(matches!(
+        session.perform(&mut fs, &read("Downloads/other/mounted.txt")),
+        Err(PermissionError::UnsafeTarget(
+            "The target crosses a mount or volume boundary."
+        ))
+    ));
+    let mounted_request = declarations(&[linux_declaration(Operation::Read, "Downloads/other")]);
+    let mut approval = ScriptedApproval::allow(&[]);
+    let mut session = start(&cfg, &fs, &mounted_request, &mut approval).unwrap();
+    assert_eq!(
+        session
+            .perform(&mut fs, &read("Downloads/other/mounted.txt"))
+            .unwrap(),
+        Outcome::Read(b"mounted".to_vec())
+    );
+}
+
+#[test]
+fn hard_link_aliases_fail_closed_and_outside_sentinel_is_unchanged() {
+    let cfg = config(Platform::Linux);
+    let request = declarations(&[linux_declaration(Operation::Read, "Downloads")]);
+    let mut fs = sample_fs(Platform::Linux);
+    fs.add_file(
+        &["Users", "ada", "Secrets", "outside.txt"],
+        b"outside sentinel",
+    );
+    fs.add_hard_link(
+        &["Users", "ada", "Secrets", "outside.txt"],
+        &["Users", "ada", "Downloads", "leak.txt"],
+    );
+    fs.add_hard_link(
+        &["Users", "ada", "Downloads", "a.txt"],
+        &["Users", "ada", "Downloads", "alias.txt"],
+    );
+    let mut approval = ScriptedApproval::allow(&[]);
+    let mut session = start(&cfg, &fs, &request, &mut approval).unwrap();
+    assert_eq!(
+        fs.contents(&["Users", "ada", "Secrets", "outside.txt"]),
+        Some(b"outside sentinel".to_vec())
+    );
+    assert!(matches!(
+        session.perform(&mut fs, &read("Downloads/leak.txt")),
+        Err(PermissionError::UncertainObject(_))
+    ));
+    assert!(matches!(
+        session.perform(&mut fs, &read("Downloads/alias.txt")),
+        Err(PermissionError::UncertainObject(_))
+    ));
+    assert!(matches!(
+        session.perform(&mut fs, &read("Downloads/a.txt")),
+        Err(PermissionError::UncertainObject(_))
+    ));
+    assert_eq!(
+        session.perform(&mut fs, &read("Downloads/b.txt")).unwrap(),
+        Outcome::Read(b"beta".to_vec())
+    );
+    assert_eq!(
+        fs.contents(&["Users", "ada", "Secrets", "outside.txt"]),
+        Some(b"outside sentinel".to_vec())
+    );
+}
+
+#[test]
+fn batch_approval_is_bound_to_the_folder_identity() {
+    let cfg = config(Platform::Linux);
+    let request = declarations(&[linux_declaration(Operation::Delete, "Downloads")]);
+    let mut fs = sample_fs(Platform::Linux);
+    let mut approval =
+        ScriptedApproval::allow(&[ActionVote::AllowSameScopeForRun, ActionVote::Deny]);
+    let mut session = start(&cfg, &fs, &request, &mut approval).unwrap();
+    assert_eq!(
+        session
+            .perform(&mut fs, &delete("Downloads/old/c.txt"))
+            .unwrap(),
+        Outcome::Deleted
+    );
+    fs.replace_with_plain_dir(&["Users", "ada", "Downloads", "old"]);
+    fs.add_file(&["Users", "ada", "Downloads", "old", "c.txt"], b"new");
+    assert_eq!(
+        session
+            .perform(&mut fs, &delete("Downloads/old/c.txt"))
+            .unwrap_err(),
+        PermissionError::DeniedByUser { line: 4 }
+    );
+    assert_eq!(
+        fs.contents(&["Users", "ada", "Downloads", "old", "c.txt"]),
+        Some(b"new".to_vec())
+    );
+    assert_eq!(approval.prompts.len(), 2);
+}
+
+#[test]
+fn cancellation_and_ended_prompt_input_deny_every_stage() {
+    let cfg = config(Platform::Linux);
+    let request = declarations(&[linux_declaration(Operation::Delete, "Downloads")]);
+    let fs = sample_fs(Platform::Linux);
+    for (vote, error) in [
+        (RunVote::Cancelled, PermissionError::RunCancelled),
+        (RunVote::InputEnded, PermissionError::RunInputEnded),
+    ] {
+        let mut approval = ScriptedApproval::new(vote, &[]);
+        assert_eq!(
+            RunSession::start(&cfg, &fs, &sample_program(), &request, &mut approval).err(),
+            Some(error)
+        );
+        assert_eq!(approval.run_requests.len(), 1);
+    }
+    let mut fs = sample_fs(Platform::Linux);
+    for (vote, error) in [
+        (
+            ActionVote::Cancelled,
+            PermissionError::ActionCancelled { line: 4 },
+        ),
+        (
+            ActionVote::InputEnded,
+            PermissionError::ActionInputEnded { line: 4 },
+        ),
+    ] {
+        let mut approval = ScriptedApproval::allow(&[vote]);
+        let mut session = start(&cfg, &fs, &request, &mut approval).unwrap();
+        assert_eq!(
+            session
+                .perform(&mut fs, &delete("Downloads/a.txt"))
+                .unwrap_err(),
+            error
+        );
+        assert_eq!(
+            fs.contents(&["Users", "ada", "Downloads", "a.txt"]),
+            Some(b"alpha".to_vec())
+        );
+    }
+}
+
+#[test]
+fn windows_invalid_name_characters_and_drive_roots_fail_closed() {
+    let cfg = windows_config();
+    let request = PermissionRequest::from_declarations(
+        &cfg,
+        &sample_program(),
+        &[linux_declaration(Operation::Read, "Downloads")],
+    )
+    .unwrap();
+    let mut fs = sample_fs(Platform::Windows);
+    let mut approval = ScriptedApproval::allow(&[]);
+    let mut session = start(&cfg, &fs, &request, &mut approval).unwrap();
+    for bad in [
+        "Downloads/a*.txt",
+        "Downloads/a?.txt",
+        "Downloads/a|b.txt",
+        "Downloads/a<b.txt",
+        "Downloads/a>b.txt",
+        "Downloads/a\"b.txt",
+    ] {
+        assert!(
+            matches!(
+                session.perform(&mut fs, &read(bad)),
+                Err(PermissionError::InvalidPath(_))
+            ),
+            "accepted {bad:?}"
+        );
+    }
+    let drive_cfg = HostConfig::new(
+        Platform::Windows,
+        &["Users", "ada"],
+        &[("Pictures", &["D:"])],
+    );
+    let drive_request = PermissionRequest::from_declarations(
+        &drive_cfg,
+        &sample_program(),
+        &[linux_declaration(Operation::Read, "Pictures")],
+    )
+    .unwrap();
+    let mut drive_fs = SimFs::new(Platform::Windows);
+    drive_fs.add_file(&["D:", "photo.jpg"], b"photo");
+    drive_fs.add_file(&["E:", "secret.txt"], b"secret");
+    let mut approval = ScriptedApproval::allow(&[]);
+    let mut session = start(&drive_cfg, &drive_fs, &drive_request, &mut approval).unwrap();
+    assert_eq!(
+        session
+            .perform(&mut drive_fs, &read("Pictures/photo.jpg"))
+            .unwrap(),
+        Outcome::Read(b"photo".to_vec())
+    );
+    assert!(matches!(
+        session.perform(&mut drive_fs, &read("E:/secret.txt")),
+        Err(PermissionError::InvalidPath(_))
+    ));
+    assert!(matches!(
+        session.perform(&mut drive_fs, &read("Pictures/../E:/secret.txt")),
+        Err(PermissionError::InvalidPath(_))
+    ));
+    assert_eq!(
+        session
+            .perform(&mut drive_fs, &read("Pictures/secret.txt"))
+            .unwrap_err(),
+        PermissionError::NotFound
     );
 }
