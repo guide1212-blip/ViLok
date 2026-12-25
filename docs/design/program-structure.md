@@ -34,6 +34,30 @@ end task
 
 ## Tasks
 
+### Beginner examples (proposals only)
+
+These examples illustrate possible wording; they are **not valid ViLok
+programs today**. No task syntax is approved or connected to the interpreter.
+
+```text
+set doubled to double using 4
+show doubled
+
+task double using number
+    set answer to number * 2
+    give back answer
+end task
+```
+
+```text
+set greeting to greet using "Sam"
+show greeting
+
+task greet using name
+    give back "Hello" with name
+end task
+```
+
 | Part | Wording |
 | --- | --- |
 | Define | `task name using a and b` ... `end task` |
@@ -51,6 +75,44 @@ Rules:
 - **One way out.** `give back` is the last line. A task either always gives back or never does, and the checker matches that to `set` or `do`.
 - **No calling itself.** A task can't use itself, directly or through other tasks. The checker finds the loop and names the tasks involved. This rules out runaway recursion without a depth limit, and beginners rarely need recursion. Lists and `for each` cover the usual cases.
 - **Kinds stay fixed.** Each input's kind comes from how the task uses it. A call with the wrong kind is a check-time error.
+
+### Experimental Rust foundation (not language behavior)
+
+[`src/task.rs`](../../src/task.rs) provides an in-memory API only. It does not
+parse or run the examples above. Rust-backed task definitions declare typed
+parameters and a return kind; each invocation gets its own read-only inputs
+and private locals. Calls return one value, and a child cannot read or change
+its caller's locals. A failed child call discards that child's locals and
+leaves the caller's locals unchanged. Work already charged remains charged.
+Repeated calls with the same pure in-memory body and inputs produce the same
+value.
+
+The host supplies a maximum active call depth, work-unit budget and values per
+frame. Entering any task costs one work unit; a task implementation explicitly
+charges additional units for its work. This Rust API cannot meter arbitrary
+work inside a host callback; a future interpreter must charge each instruction
+and iteration, and the API is not a sandbox for untrusted Rust code. Argument
+arity and kinds are checked before entering a frame. The API allows recursive
+calls only up to its runtime depth limit; whether the language checker should
+instead reject recursion is still open. Text/number/decimal values are
+supported by the Rust API, not approved task syntax.
+
+Open decisions for Sajid:
+
+- Should the language reject recursive task graphs, or allow recursion under
+  a host-selected depth limit?
+- Should task inputs be immutable, and are locals allowed to reuse an input's
+  name?
+- Should calls accept only positional inputs, or also named inputs?
+- Must every task return a value, or should tasks without a result be allowed?
+- Should the checker prove parameter and return kinds before execution, with
+  runtime checks retained as a safety boundary?
+- What counts as one work unit, and what are the host defaults for call depth,
+  work and frame values?
+- Which value kinds are allowed for task inputs, locals and results?
+- On failure, should a caller be allowed to handle a failed task call? The
+  experimental API permits a Rust-backed caller to inspect the error; charged
+  work is never refunded.
 
 ## Names that can't clash
 

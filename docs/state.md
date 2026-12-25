@@ -41,4 +41,4 @@ Check [open PRs](https://github.com/sazid63/ViLok/pulls) and the latest session 
 
 ## Current limits
 
-The number range, lowercase name rules, depth of 32 blocks and 32 brackets, and one million steps are temporary implementation limits. There are no decimals, division, lists, reusable functions, file commands or windows yet.
+The number range, lowercase name rules, depth of 32 blocks and 32 brackets, and one million steps are temporary implementation limits. There are no decimals or division in the language, no lists, reusable functions, file commands or windows yet. Experimental decimal, bounded-list and task-call Rust modules are not wired into language syntax.
