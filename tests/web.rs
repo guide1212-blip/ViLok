@@ -110,7 +110,7 @@ fn playground_behaviour_cases_match_browser_contract() {
     let retry = run(quiz.code, "abc\n15\n");
     assert!(retry.ok, "{}", retry.message);
     let retry_text = String::from_utf8(retry.output).unwrap();
-    assert!(retry_text.contains("Enter a whole number, like 5 or -3."));
+    assert!(retry_text.contains("Enter a number, like 5, -3 or 2.50."));
     assert!(retry_text.contains("Correct!"));
 
     // Unicode output and HTML-like text remain literal bytes.

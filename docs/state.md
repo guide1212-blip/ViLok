@@ -9,7 +9,7 @@ Use the [ViLok board](https://github.com/users/sazid63/projects/2/views/1) and l
 ## Working now
 
 - ViLok is a terminal preview written in Rust. The source and project harness are on GitHub. The approved 0.3 language rules are implemented: lowercase snake_case names and reserved words, `note` lines, signed checked `+`, `-` and `*` with brackets, text joining with `with`, and comparison words with `and`/`or`. The package version in `Cargo.toml` and editor metadata stays 0.2.0 until Sajid approves a release number.
-- Programs store text and signed whole numbers, do checked `+`, `-` and `*` (no `/` or decimals yet), join values with `with`, show results, ask questions, compare with words, combine checks with `and` or `or`, and repeat steps. A line starting with `note` is skipped.
+- Programs store text and exact numbers, do checked `+`, `-`, `*` and `/`, round exact results with `round ... to ... places`, join values with `with`, show results, ask questions, compare with words, combine checks with `and` or `or`, and repeat steps. A line starting with `note` is skipped.
 - The checker examines all paths before a program runs, keeps each name to one kind, and asks for brackets when signs mix. Wrong number answers get another try. The runner stops on overflow, a negative repeat count or closed input.
 - See [the current guide](guide.md), [the quiz](../examples/quiz.vilok), [the shopping total](../examples/shopping.vilok) and [the discount example](../examples/discount.vilok). These examples run. The older Claude draft covers more features.
 - The [playground](../playground/README.md) runs the same Rust interpreter as WebAssembly in a worker. Enter answers in **Input lines** before pressing Run. The browser caps output at 256 KiB. Lessons, examples, AI prompt, tokenization, auto-indent, and browser editor and worker logic live in Rust (`src/web/` and `web-ui/`). Generated JavaScript bindings and tiny initialization bootstraps are build output only; no hand-written JavaScript application source is tracked.
@@ -18,7 +18,7 @@ Use the [ViLok board](https://github.com/users/sazid63/projects/2/views/1) and l
 - [specification.md](specification.md) describes exactly what the 0.3 rules do. Proposals for the rest of the language are in [design/](design/README.md).
 - Scripts cannot access files, websites, secrets or the shell. Only the runner reads the program selected by the user.
 
-- The merged host budget layer bounds source, one answer, all answers and output. A host limit for joined text values stops `with` from growing one value without bound. An exact decimal module (`src/decimal.rs`) is merged and tested but not yet connected to the language. An isolated default-deny permission model remains a simulation; PR #41 adds an isolated [read-only capability proof](design/read-only-capability-proof.md) with reference-protocol tests and Linux-only native experiments. Real file commands remain disabled, and the public interpreter is not sandboxed for filesystem access. The experimental bounded list core (`src/list.rs`) with a shared run budget was merged in PR #40, next to the [bounded-lists RFC](design/bounded-lists.md). An experimental structured-failure core (`src/failure.rs`) with an 18-test suite sits on branch `work/structured-failure-core-v2`, next to the [structured-failure RFC](design/structured-failure.md); nothing here changes the parser, checker or runner yet. See the [threat model](design/threat-model.md) and [security testing notes](security-testing.md).
+- The merged host budget layer bounds source, one answer, all answers and output. A host limit for joined text values stops `with` from growing one value without bound. The exact decimal foundation (`src/decimal.rs`) is now connected to source syntax for literals, arithmetic, division, number input and `round`. An isolated default-deny permission model remains a simulation; PR #41 adds an isolated [read-only capability proof](design/read-only-capability-proof.md) with reference-protocol tests and Linux-only native experiments. Real file commands remain disabled, and the public interpreter is not sandboxed for filesystem access. The experimental bounded list core (`src/list.rs`) with a shared run budget was merged in PR #40, next to the [bounded-lists RFC](design/bounded-lists.md). An experimental structured-failure core (`src/failure.rs`) with an 18-test suite sits on branch `work/structured-failure-core-v2`, next to the [structured-failure RFC](design/structured-failure.md); nothing here changes the parser, checker or runner yet. See the [threat model](design/threat-model.md) and [security testing notes](security-testing.md).
 
 - The experimental bounded record foundation is under branch
   `work/bounded-record-foundation`, separate from OpenCode's structured
@@ -44,7 +44,7 @@ Check [open PRs](https://github.com/sazid63/ViLok/pulls) and the latest session 
 
 ## Next
 
-- Settle decimal storage and display formatting with Sajid, then implement `/`, decimals and `round x to 2 places` from the [decided arithmetic rules](design/arithmetic.md).
+- Verify and review the decimal source-syntax slice on `work/decimal-source-slice`, then promote it only after maintainer approval.
 - Measure the [input budget test profile](design/input-limits.md) before choosing runner defaults. No fixed language-wide input size was adopted.
 - Before release, verify that the [license text](../LICENSE) and Cargo metadata are included in release packages. Follow the [release checklist](release-checklist.md).
 - Try the quiz and shopping program with first-time users. Check whether they can change the question and fix a mistake using the error message.
@@ -52,4 +52,4 @@ Check [open PRs](https://github.com/sazid63/ViLok/pulls) and the latest session 
 
 ## Current limits
 
-The number range, lowercase name rules, depth of 32 blocks and 32 brackets, and one million steps are temporary implementation limits. There are no decimals, division, lists, reusable functions, file commands or windows yet.
+The number range, lowercase name rules, depth of 32 blocks and 32 brackets, and one million steps are temporary implementation limits. There are no lists, reusable functions, file commands or windows yet.

@@ -57,6 +57,7 @@ fn every_example_checks_without_prompting() {
         "packing.vilok",
         "practice.vilok",
         "discount.vilok",
+        "decimal.vilok",
     ] {
         let output = check(name);
         assert_success(&output);
@@ -98,11 +99,22 @@ fn discount_example_runs() {
 }
 
 #[test]
+fn decimal_example_runs() {
+    let decimal = run("decimal.vilok", b"");
+    assert_success(&decimal);
+    let stdout = text(&decimal.stdout);
+    assert_eq!(
+        stdout.lines().collect::<Vec<_>>(),
+        vec!["Total: 59.97", "Average: 19.99"]
+    );
+}
+
+#[test]
 fn savings_adds_deposits_and_retries_invalid_numbers() {
     let output = run("savings.vilok", b"not a number\n2\n15\n20\n");
     assert_success(&output);
     let stdout = text(&output.stdout);
-    assert!(stdout.contains("Enter a whole number, like 5 or -3."));
+    assert!(stdout.contains("Enter a number, like 5, -3 or 2.50."));
     assert!(stdout.contains("Savings in whole dollars:"));
     assert_eq!(last_line(&stdout), Some("35"));
 }

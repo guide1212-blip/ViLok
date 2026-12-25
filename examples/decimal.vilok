@@ -1,0 +1,7 @@
+set price to 19.99
+set quantity to 3
+set total to price * quantity
+set average to total / 3
+set rounded to round average to 2 places
+show "Total:" with total
+show "Average:" with rounded

@@ -1,4 +1,5 @@
 use super::*;
+use crate::decimal::{Decimal, DecimalError, MAX_SCALE};
 
 type Names<'a> = HashMap<&'a str, Kind>;
 
@@ -35,6 +36,8 @@ const RESERVED: &[&str] = &[
     "or",
     "with",
     "note",
+    "round",
+    "places",
 ];
 
 fn is_valid_name(name: &str) -> bool {
@@ -61,9 +64,13 @@ fn is_valid_name(name: &str) -> bool {
     true
 }
 
-fn is_number_literal(word: &str) -> bool {
+fn is_whole_literal(word: &str) -> bool {
     let digits = word.strip_prefix('-').unwrap_or(word);
     !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit())
+}
+
+fn is_number_literal(word: &str) -> bool {
+    is_whole_literal(word) || word.contains('.')
 }
 
 /// Spots a number typed with a decimal point or commas, like `2.50` or `1,000`.
@@ -82,7 +89,18 @@ fn name_error(word: &str) -> String {
     }
     match number_like(word) {
         Some('.') => {
-            return "Decimals like 2.50 aren't supported yet. Use a whole number, like 3.".into();
+            return match Decimal::parse(word) {
+                Ok(_) => unreachable!("a valid decimal should be parsed before name checking"),
+                Err(DecimalError::InvalidFormat) => {
+                    "Write a number like 5, -3 or 2.50, with digits on both sides of the decimal point."
+                        .into()
+                }
+                Err(DecimalError::ExponentNotSupported) => {
+                    "Exponents are not supported. Write the number in full, like 2500 instead of 2.5e3."
+                        .into()
+                }
+                Err(error) => error.to_string(),
+            };
         }
         Some(_) => return "Write numbers without commas, like 1000.".into(),
         None => {}
@@ -170,11 +188,8 @@ fn term<'a>(word: &'a str, names: &Names) -> Result<(Term<'a>, Kind), String> {
     if let Some(text) = word.strip_prefix('"').and_then(|s| s.strip_suffix('"')) {
         return Ok((Term::Literal(Value::Text(text.into())), Kind::Text));
     }
-    if is_number_literal(word) {
-        let number = whole(word).ok_or_else(|| {
-            "This whole number is out of range. Whole numbers go from -9223372036854775808 to 9223372036854775807."
-                .to_string()
-        })?;
+    if is_whole_literal(word) || word.contains('.') {
+        let number = Decimal::parse(word).map_err(|error| error.to_string())?;
         return Ok((Term::Literal(Value::Number(number)), Kind::Number));
     }
     if !is_valid_name(word) {
@@ -197,8 +212,8 @@ fn parse_sign(word: &str) -> Result<Option<Sign>, String> {
         "+" => Ok(Some(Sign::Add)),
         "-" => Ok(Some(Sign::Sub)),
         "*" => Ok(Some(Sign::Mul)),
+        "/" => Ok(Some(Sign::Div)),
         "with" => Ok(Some(Sign::With)),
-        "/" => Err("Division is coming with decimals.".into()),
         "x" => Err("Use * to multiply.".into()),
         "note" => Err("Write 'note' at the start of a note.".into()),
         _ => Ok(None),
@@ -234,10 +249,8 @@ fn parse_part<'a>(
         Err("Remove the extra ')' or add '(' before it.".into())
     } else if token == "-" {
         Err("Expected a value before '-'. For a negative number, write -3 with no space.".into())
-    } else if matches!(token, "+" | "*" | "with") {
+    } else if matches!(token, "+" | "*" | "/" | "with") {
         Err("Expected a value before the sign.".into())
-    } else if token == "/" {
-        Err("Division is coming with decimals.".into())
     } else if token == "note" {
         Err("Write 'note' at the start of a note.".into())
     } else {
@@ -253,39 +266,141 @@ fn parse_expr<'a>(
     names: &Names,
     depth: usize,
 ) -> Result<(Expression<'a>, Kind), String> {
-    let (first_expr, first_kind) = parse_part(parts, pos, names, depth)?;
-    let mut active_sign: Option<Sign> = None;
-    let mut items = vec![first_expr];
-
-    while *pos < parts.len() {
-        let word = parts[*pos];
-        if word == ")" {
-            break;
-        }
-        let Some(sign) = parse_sign(word)? else {
-            return Err("Use +, -, * or 'with' between values.".into());
-        };
-        if let Some(previous) = active_sign {
-            if previous != sign {
-                return Err(BRACKET_HELP.into());
+    if parts.get(*pos) == Some(&"round") {
+        *pos += 1;
+        let inner_start = *pos;
+        let inner_end;
+        if parts.get(*pos) == Some(&"(") {
+            let open = *pos;
+            *pos += 1;
+            let mut nested = 1usize;
+            let mut close = None;
+            while *pos < parts.len() {
+                match parts[*pos] {
+                    "(" => {
+                        nested += 1;
+                        if nested > 32 {
+                            return Err(
+                                "Too many brackets inside each other. Use at most 32 levels."
+                                    .into(),
+                            );
+                        }
+                        *pos += 1;
+                    }
+                    ")" => {
+                        nested -= 1;
+                        if nested == 0 {
+                            close = Some(*pos);
+                            break;
+                        }
+                        *pos += 1;
+                    }
+                    _ => *pos += 1,
+                }
             }
-        } else {
-            active_sign = Some(sign);
+            let close = close.ok_or_else(|| "Close this '(' with ')'.".to_string())?;
+            inner_end = close;
+            *pos = open + 1;
+            let inner = &parts[*pos..inner_end];
+            if inner.is_empty() {
+                return Err("Brackets need a value inside, like (1 + 2).".into());
+            }
+            let (rounded, kind) = expression(inner, names)?;
+            if kind != Kind::Number {
+                return Err("Only numbers can be rounded.".into());
+            }
+            *pos = close + 1;
+            if parts.get(*pos) != Some(&"to") {
+                return Err("Write 'round (1 / 3) to 2 places'.".into());
+            }
+            *pos += 1;
+            let places = parts
+                .get(*pos)
+                .ok_or("Add the number of decimal places, like 'round 1.005 to 2 places'.")?;
+            if !places.bytes().all(|byte| byte.is_ascii_digit()) {
+                return Err("Use a whole-number place count from 0 to 18.".into());
+            }
+            let places = places
+                .parse::<u32>()
+                .map_err(|_| "Use a whole-number place count from 0 to 18.")?;
+            if places > u32::from(MAX_SCALE) {
+                return Err("Use a whole-number place count from 0 to 18.".into());
+            }
+            *pos += 1;
+            if parts.get(*pos) != Some(&"places") {
+                return Err("Write 'places' after the rounding number.".into());
+            }
+            *pos += 1;
+            return Ok((Expression::Round(Box::new(rounded), places), Kind::Number));
+        }
+
+        let to = parts[inner_start..]
+            .iter()
+            .position(|word| *word == "to")
+            .map(|offset| inner_start + offset);
+        let to = to.ok_or("Write 'to' and a place count, like 'round price to 2 places'.")?;
+        let inner = &parts[inner_start..to];
+        if inner.is_empty() {
+            return Err("Add a number to round, like 'round price to 2 places'.".into());
+        }
+        let (rounded, kind) = expression(inner, names)?;
+        if kind != Kind::Number {
+            return Err("Only numbers can be rounded.".into());
+        }
+        *pos = to + 1;
+        let places = parts
+            .get(*pos)
+            .ok_or("Add the number of decimal places, like 'round 1.005 to 2 places'.")?;
+        if !places.bytes().all(|byte| byte.is_ascii_digit()) {
+            return Err("Use a whole-number place count from 0 to 18.".into());
+        }
+        let places = places
+            .parse::<u32>()
+            .map_err(|_| "Use a whole-number place count from 0 to 18.")?;
+        if places > u32::from(MAX_SCALE) {
+            return Err("Use a whole-number place count from 0 to 18.".into());
         }
         *pos += 1;
-        let (next_expr, next_kind) = parse_part(parts, pos, names, depth)?;
-        if sign != Sign::With && (first_kind != Kind::Number || next_kind != Kind::Number) {
-            return Err(
-                "Only numbers can be used with +, -, or *. Use 'with' to join text.".into(),
-            );
+        if parts.get(*pos) != Some(&"places") {
+            return Err("Write 'places' after the rounding number.".into());
         }
-        items.push(next_expr);
-    }
+        *pos += 1;
+        Ok((Expression::Round(Box::new(rounded), places), Kind::Number))
+    } else {
+        let (first_expr, first_kind) = parse_part(parts, pos, names, depth)?;
+        let mut active_sign: Option<Sign> = None;
+        let mut items = vec![first_expr];
 
-    match active_sign {
-        None => Ok((items.pop().unwrap(), first_kind)),
-        Some(Sign::With) => Ok((Expression::Chain(Sign::With, items), Kind::Text)),
-        Some(sign) => Ok((Expression::Chain(sign, items), Kind::Number)),
+        while *pos < parts.len() {
+            let word = parts[*pos];
+            if word == ")" {
+                break;
+            }
+            let Some(sign) = parse_sign(word)? else {
+                return Err("Use +, -, * or 'with' between values.".into());
+            };
+            if let Some(previous) = active_sign {
+                if previous != sign {
+                    return Err(BRACKET_HELP.into());
+                }
+            } else {
+                active_sign = Some(sign);
+            }
+            *pos += 1;
+            let (next_expr, next_kind) = parse_part(parts, pos, names, depth)?;
+            if sign != Sign::With && (first_kind != Kind::Number || next_kind != Kind::Number) {
+                return Err(
+                    "Only numbers can be used with +, -, or *. Use 'with' to join text.".into(),
+                );
+            }
+            items.push(next_expr);
+        }
+
+        match active_sign {
+            None => Ok((items.pop().unwrap(), first_kind)),
+            Some(Sign::With) => Ok((Expression::Chain(Sign::With, items), Kind::Text)),
+            Some(sign) => Ok((Expression::Chain(sign, items), Kind::Number)),
+        }
     }
 }
 
@@ -680,6 +795,11 @@ impl<'a> Parser<'a> {
                 ["repeat", count, "times"] => {
                     let (times, kind) = term(count, names)?;
                     if kind != Kind::Number {
+                        return Err("Use a whole number, like 'repeat 3 times'.".into());
+                    }
+                    if let Term::Literal(Value::Number(number)) = times
+                        && !number.is_whole()
+                    {
                         return Err("Use a whole number, like 'repeat 3 times'.".into());
                     }
                     // A loop can run zero times.

@@ -66,7 +66,6 @@ fn rejects_invalid_lines_before_running() {
         "set b to b + 1",
         "set a to 1 +",
         "set a to 1 + 2 * 3",
-        "set a to 1 / 2",
         "set a to 2 x 3",
         "set a to 9223372036854775808",
         "set a to \"hi\"",
@@ -135,10 +134,17 @@ fn smart_quotes_inside_text_are_preserved() {
 
 #[test]
 fn retries_numbers_and_accepts_zero() {
-    let output = run("ask for a number as age\nshow age", "2.5\nno\n0\r\n");
-    assert_eq!(output.matches("age: ").count(), 3);
+    let output = run("ask for a number as age\nshow age", "2.50\n");
+    assert_eq!(output.matches("age: ").count(), 1);
+    assert!(output.ends_with("age: 2.5\n"));
+}
+
+#[test]
+fn retries_invalid_answers_and_accepts_zero() {
+    let output = run("ask for a number as age\nshow age", "no\n0\r\n");
+    assert_eq!(output.matches("age: ").count(), 2);
     assert!(output.ends_with("age: 0\n"));
-    assert!(output.contains("Enter a whole number, like 5 or -3."));
+    assert!(output.contains("Enter a number, like 5, -3 or 2.50."));
 }
 
 #[test]
@@ -260,7 +266,6 @@ fn names_the_right_word_for_common_slips() {
         "Use words to compare: 'is not', 'is more than', 'is less than', 'is at least' or 'is at most'.",
     );
     rejects("set x to 5\nif x == 5\nend if", "Use 'is' to compare");
-    rejects("set x to 10 / 2", "Division is coming with decimals.");
     rejects("set x to 2 x 3", "Use * to multiply.");
     rejects(
         "set x to 1 + 2 * 3",
@@ -370,7 +375,7 @@ fn empty_text_input_is_distinct_from_eof_and_invalid_number_eof() {
     assert!(error.contains("Line 1: Input ended."));
     assert!(error.contains("Steps completed: 0."));
     let output = String::from_utf8(output).unwrap();
-    assert!(output.contains("Enter a whole number"));
+    assert!(output.contains("Enter a number"));
     assert_eq!(output.matches("answer: ").count(), 2);
 }
 
@@ -623,7 +628,7 @@ fn brackets_need_values_and_mixed_signs_ask_for_brackets() {
         "show 1 + (2 * 3) - 4",
         "Add brackets to show which part comes first",
     );
-    rejects("show 9223372036854775808", "out of range");
+    rejects("show 9223372036854775808", "too large");
 
     let nested = format!("show {}1{}", "(".repeat(33), ")".repeat(33));
     rejects(&nested, "Too many brackets inside each other");
@@ -659,7 +664,8 @@ fn checked_math_reports_overflow_both_ways() {
 
 #[test]
 fn division_and_x_give_specific_hints() {
-    rejects("show 7 / 2", "Division is coming with decimals.");
+    assert_eq!(run("show 7 / 2", ""), "3.5\n");
+    assert_eq!(run("show 2 / 3", ""), "0.6666666667\n");
     rejects("show 2 x 3", "Use * to multiply.");
     rejects("show 2 * * 3", "Expected a value before the sign.");
     rejects("show + 3", "Expected a value before the sign.");
@@ -802,19 +808,36 @@ fn conditions_define_names_only_when_both_paths_do() {
 
 #[test]
 fn explains_decimals_and_commas_in_numbers() {
-    rejects(
-        "set price to 2.50",
-        "Decimals like 2.50 aren't supported yet.",
-    );
-    rejects(
-        "set price to -0.5",
-        "Decimals like 2.50 aren't supported yet.",
-    );
-    rejects("show 1 + 2.5", "Decimals like 2.50 aren't supported yet.");
+    assert_eq!(run("set price to 2.50\nshow price", ""), "2.5\n");
+    assert_eq!(run("set price to -0.5\nshow price", ""), "-0.5\n");
+    assert_eq!(run("show 1 + 2.5", ""), "3.5\n");
     rejects(
         "set total to 1,000",
         "Write numbers without commas, like 1000.",
     );
+}
+
+#[test]
+fn exact_decimal_arithmetic_and_rounding_run_in_source() {
+    assert_eq!(run("show 0.1 + 0.2", ""), "0.3\n");
+    assert_eq!(run("show 10 - 2.25", ""), "7.75\n");
+    assert_eq!(run("show 1.25 * 4", ""), "5\n");
+    assert_eq!(run("show 7 / 2", ""), "3.5\n");
+    assert_eq!(
+        run(
+            "set total to 10\nset share to round (total / 3) to 2 places\nshow share",
+            ""
+        ),
+        "3.33\n"
+    );
+    assert_eq!(run("show round 1.005 to 2 places", ""), "1.01\n");
+    assert_eq!(run("show round -1.005 to 2 places", ""), "-1.01\n");
+    let division_by_zero = check("set people to 0\nset share to 10 / people").unwrap();
+    let error = division_by_zero
+        .run(&mut &b""[..], &mut Vec::new())
+        .unwrap_err();
+    assert!(error.contains("You cannot divide by zero"));
+    rejects("repeat 3.5 times\nend repeat", "whole number");
     rejects("set price2 to 1", "not digits");
-    rejects("set price to 2.", "Names use lowercase letters");
+    rejects("set price to 2.", "digits on both sides");
 }

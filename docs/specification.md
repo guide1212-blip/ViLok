@@ -62,13 +62,13 @@ lower      = "a" .. "z" ;
 digit      = "0" .. "9" ;
 ```
 
-Division (`/`) waits for decimals.
+Exact decimals and `/` are implemented. `round expression to places` is available on the right of `set` and in `show`.
 
 ## Values
 
 There are two kinds of value.
 
-- **Whole numbers** from -9223372036854775808 to 9223372036854775807. A minus touching the digits makes a negative number: `-3`. `- 3` with a space is a minus sign with no value before it and fails. `007` is read as 7. There are no decimals yet.
+- **Numbers**: signed whole numbers and exact base-ten decimals. Whole numbers keep the existing range from -9223372036854775808 to 9223372036854775807. A minus touching the digits makes a negative number: `-3`. `- 3` with a space fails. Literals use up to 18 decimal places and the storage is canonical: `1`, `1.0` and `1.00` display as `1`.
 - **Text**: any characters between straight double quotes, on one line, with no double quote or control character (such as a tab) inside. `""` is empty text.
 
 A name holds one kind for the whole program: once a number, always a number. `with` joins numbers and text into text. `+`, `-` and `*` work only on numbers. `if` compares values of the same kind.
@@ -87,18 +87,18 @@ An expression is one value, or parts joined by signs. Every sign on one line mus
 
 To use different signs in one expression, add brackets to say which part comes first: `price + (price * tax)` or `1 + (2 * 3)`. Without brackets, mixed signs fail with "Add brackets to show which part comes first, like a + (b - c)." Brackets can nest up to 32 levels. Empty brackets, a missing bracket, or a stray `)` are errors.
 
-`+`, `-` and `*` take numbers only. Using text with them fails: "Only numbers can be used with +, -, or *. Use 'with' to join text." `x` is refused with "Use * to multiply." and `/` with "Division is coming with decimals."
+`+`, `-`, `*` and `/` take numbers only. Using text with them fails: "Only numbers can be used with +, -, or *. Use 'with' to join text." `x` is refused with "Use * to multiply."
 
 `with` joins any values into Text with one ASCII space between each part. Numbers are written the same way `show` writes them: `show "Total:" with 25` prints `Total: 25`, and `"a" with "b" with 3` gives `a b 3`. `with` in `set` stores text.
 
-Arithmetic uses checked 64-bit whole numbers while running. Overflow stops the run with "The result is too large." or "The result is too small." and the usual line and steps completed. Checking a program does not run arithmetic, so overflow is a run-time error.
+Arithmetic uses checked exact decimals while running. Addition, subtraction and multiplication are exact; division rounds only the result to at most ten places, with ties away from zero. Rounding uses `round expression to 2 places`, with 0 to 18 places. Overflow and division by zero stop the run with the usual line and steps-completed diagnostic. Checking a program does not execute arithmetic.
 
 ## Input
 
 `ask` prints the name followed by a colon, like `age: `, and waits for a line.
 
 - **Text:** the whole line is kept, including spaces at either end. An empty line is accepted as empty text. A line with control characters is refused with "Enter plain text without control characters." and asked again.
-- **A number:** spaces at either end are ignored. A leading `-` is accepted, so `-4` is a valid answer. Anything that isn't a whole number in range gets "Enter a whole number, like 5 or -3." and is asked again.
+- **A number:** spaces at either end are ignored. A leading `-` is accepted. Whole numbers and decimals such as `-4` and `2.50` are accepted. An invalid or out-of-range answer gets "Enter a number, like 5, -3 or 2.50." and is asked again.
 - If input ends (the person closes it), the run stops with an error.
 
 There is no separate prompt text, so programs `show` a question first.
