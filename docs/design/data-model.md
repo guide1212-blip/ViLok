@@ -79,6 +79,11 @@ show amount of expense
 
 `of` is already the "part of" word (`count of basket`). Records are useful but they double the checker's work (each part has its own kind), so they belong after version 1. Lists of records come with them.
 
+The internal Rust experiment is documented in
+[`bounded-records.md`](bounded-records.md). It does not add parser, checker,
+runner or WebAssembly syntax. The exact names, access word, mutability rule,
+equality rule and fixed/flexible layout remain waiting for Sajid.
+
 ## Mixed kinds
 
 Every mix is a check-time error with a hint:
