@@ -1,0 +1,560 @@
+{
+  "date": "2026-12-26",
+  "base": "18dcdcde1243b274c28e115da4ee57ea9a53a660",
+  "baseline": {
+    "cargo_tests_passed": 26,
+    "cargo_tests_total": 26,
+    "planned_feature_checks_passed": 26,
+    "planned_feature_checks_total": 72,
+    "summary": {
+      "comparisons": {
+        "passed": 6,
+        "total": 21
+      },
+      "integer-maths": {
+        "passed": 9,
+        "total": 22
+      },
+      "names-notes": {
+        "passed": 8,
+        "total": 21
+      },
+      "text-joining": {
+        "passed": 3,
+        "total": 8
+      }
+    },
+    "case_results": [
+      {
+        "group": "names-notes",
+        "name": "snake case",
+        "passed": false,
+        "exit": 1
+      },
+      {
+        "group": "names-notes",
+        "name": "single letter",
+        "passed": true,
+        "exit": 0
+      },
+      {
+        "group": "names-notes",
+        "name": "note text skipped",
+        "passed": false,
+        "exit": 1
+      },
+      {
+        "group": "names-notes",
+        "name": "note alone",
+        "passed": false,
+        "exit": 1
+      },
+      {
+        "group": "names-notes",
+        "name": "nested notes",
+        "passed": false,
+        "exit": 1
+      },
+      {
+        "group": "names-notes",
+        "name": "literal note preserved",
+        "passed": true,
+        "exit": 0
+      },
+      {
+        "group": "names-notes",
+        "name": "invalid name Price",
+        "passed": false,
+        "exit": 0
+      },
+      {
+        "group": "names-notes",
+        "name": "invalid name _price",
+        "passed": true,
+        "exit": 1
+      },
+      {
+        "group": "names-notes",
+        "name": "invalid name price_",
+        "passed": true,
+        "exit": 1
+      },
+      {
+        "group": "names-notes",
+        "name": "invalid name unit__price",
+        "passed": true,
+        "exit": 1
+      },
+      {
+        "group": "names-notes",
+        "name": "invalid name price2",
+        "passed": true,
+        "exit": 1
+      },
+      {
+        "group": "names-notes",
+        "name": "invalid name set",
+        "passed": true,
+        "exit": 1
+      },
+      {
+        "group": "names-notes",
+        "name": "invalid name show",
+        "passed": false,
+        "exit": 0
+      },
+      {
+        "group": "names-notes",
+        "name": "invalid name note",
+        "passed": false,
+        "exit": 0
+      },
+      {
+        "group": "names-notes",
+        "name": "invalid name with",
+        "passed": false,
+        "exit": 0
+      },
+      {
+        "group": "names-notes",
+        "name": "invalid name and",
+        "passed": false,
+        "exit": 0
+      },
+      {
+        "group": "names-notes",
+        "name": "invalid name or",
+        "passed": false,
+        "exit": 0
+      },
+      {
+        "group": "names-notes",
+        "name": "invalid name times",
+        "passed": false,
+        "exit": 0
+      },
+      {
+        "group": "names-notes",
+        "name": "invalid name for",
+        "passed": false,
+        "exit": 0
+      },
+      {
+        "group": "names-notes",
+        "name": "inline note",
+        "passed": true,
+        "exit": 1
+      },
+      {
+        "group": "names-notes",
+        "name": "note line numbering",
+        "passed": false,
+        "exit": 1
+      },
+      {
+        "group": "integer-maths",
+        "name": "signed literal",
+        "passed": false,
+        "exit": 1
+      },
+      {
+        "group": "integer-maths",
+        "name": "subtract",
+        "passed": false,
+        "exit": 1
+      },
+      {
+        "group": "integer-maths",
+        "name": "multiply negative",
+        "passed": false,
+        "exit": 1
+      },
+      {
+        "group": "integer-maths",
+        "name": "sum chain",
+        "passed": false,
+        "exit": 1
+      },
+      {
+        "group": "integer-maths",
+        "name": "subtract chain",
+        "passed": false,
+        "exit": 1
+      },
+      {
+        "group": "integer-maths",
+        "name": "multiply chain",
+        "passed": false,
+        "exit": 1
+      },
+      {
+        "group": "integer-maths",
+        "name": "nested brackets",
+        "passed": false,
+        "exit": 1
+      },
+      {
+        "group": "integer-maths",
+        "name": "grouped subtraction",
+        "passed": false,
+        "exit": 1
+      },
+      {
+        "group": "integer-maths",
+        "name": "signed minimum",
+        "passed": false,
+        "exit": 1
+      },
+      {
+        "group": "integer-maths",
+        "name": "signed input",
+        "passed": false,
+        "exit": 1
+      },
+      {
+        "group": "integer-maths",
+        "name": "checked max",
+        "passed": true,
+        "exit": 0
+      },
+      {
+        "group": "integer-maths",
+        "name": "mixed operators",
+        "passed": false,
+        "exit": 1
+      },
+      {
+        "group": "integer-maths",
+        "name": "empty group",
+        "passed": true,
+        "exit": 1
+      },
+      {
+        "group": "integer-maths",
+        "name": "missing close",
+        "passed": true,
+        "exit": 1
+      },
+      {
+        "group": "integer-maths",
+        "name": "missing open",
+        "passed": true,
+        "exit": 1
+      },
+      {
+        "group": "integer-maths",
+        "name": "spaced minus literal",
+        "passed": true,
+        "exit": 1
+      },
+      {
+        "group": "integer-maths",
+        "name": "too large literal",
+        "passed": true,
+        "exit": 1
+      },
+      {
+        "group": "integer-maths",
+        "name": "positive overflow",
+        "passed": true,
+        "exit": 1
+      },
+      {
+        "group": "integer-maths",
+        "name": "negative overflow",
+        "passed": false,
+        "exit": 1
+      },
+      {
+        "group": "integer-maths",
+        "name": "mul overflow",
+        "passed": false,
+        "exit": 1
+      },
+      {
+        "group": "integer-maths",
+        "name": "depth limit",
+        "passed": true,
+        "exit": 1
+      },
+      {
+        "group": "integer-maths",
+        "name": "division postponed",
+        "passed": true,
+        "exit": 1
+      },
+      {
+        "group": "text-joining",
+        "name": "join number",
+        "passed": false,
+        "exit": 1
+      },
+      {
+        "group": "text-joining",
+        "name": "join text",
+        "passed": false,
+        "exit": 1
+      },
+      {
+        "group": "text-joining",
+        "name": "join chain",
+        "passed": false,
+        "exit": 1
+      },
+      {
+        "group": "text-joining",
+        "name": "join assignment",
+        "passed": false,
+        "exit": 1
+      },
+      {
+        "group": "text-joining",
+        "name": "literal with",
+        "passed": true,
+        "exit": 0
+      },
+      {
+        "group": "text-joining",
+        "name": "missing right",
+        "passed": true,
+        "exit": 1
+      },
+      {
+        "group": "text-joining",
+        "name": "mixed operators",
+        "passed": false,
+        "exit": 1
+      },
+      {
+        "group": "text-joining",
+        "name": "type preserved",
+        "passed": true,
+        "exit": 1
+      },
+      {
+        "group": "comparisons",
+        "name": "not equal",
+        "passed": false,
+        "exit": 1
+      },
+      {
+        "group": "comparisons",
+        "name": "equal false",
+        "passed": false,
+        "exit": 1
+      },
+      {
+        "group": "comparisons",
+        "name": "greater",
+        "passed": false,
+        "exit": 1
+      },
+      {
+        "group": "comparisons",
+        "name": "greater edge",
+        "passed": false,
+        "exit": 1
+      },
+      {
+        "group": "comparisons",
+        "name": "less",
+        "passed": false,
+        "exit": 1
+      },
+      {
+        "group": "comparisons",
+        "name": "less edge",
+        "passed": false,
+        "exit": 1
+      },
+      {
+        "group": "comparisons",
+        "name": "at least edge",
+        "passed": false,
+        "exit": 1
+      },
+      {
+        "group": "comparisons",
+        "name": "at most edge",
+        "passed": false,
+        "exit": 1
+      },
+      {
+        "group": "comparisons",
+        "name": "text not equal",
+        "passed": false,
+        "exit": 1
+      },
+      {
+        "group": "comparisons",
+        "name": "true and true",
+        "passed": false,
+        "exit": 1
+      },
+      {
+        "group": "comparisons",
+        "name": "false and true",
+        "passed": false,
+        "exit": 1
+      },
+      {
+        "group": "comparisons",
+        "name": "false or true",
+        "passed": false,
+        "exit": 1
+      },
+      {
+        "group": "comparisons",
+        "name": "false or false",
+        "passed": false,
+        "exit": 1
+      },
+      {
+        "group": "comparisons",
+        "name": "three and",
+        "passed": false,
+        "exit": 1
+      },
+      {
+        "group": "comparisons",
+        "name": "ordering text",
+        "passed": true,
+        "exit": 1
+      },
+      {
+        "group": "comparisons",
+        "name": "type mismatch",
+        "passed": true,
+        "exit": 1
+      },
+      {
+        "group": "comparisons",
+        "name": "half check",
+        "passed": true,
+        "exit": 1
+      },
+      {
+        "group": "comparisons",
+        "name": "mixed join",
+        "passed": true,
+        "exit": 1
+      },
+      {
+        "group": "comparisons",
+        "name": "operator symbol",
+        "passed": true,
+        "exit": 1
+      },
+      {
+        "group": "comparisons",
+        "name": "both paths define",
+        "passed": false,
+        "exit": 1
+      },
+      {
+        "group": "comparisons",
+        "name": "only one path defines",
+        "passed": true,
+        "exit": 1
+      }
+    ]
+  },
+  "models": {
+    "gemini-3.8-flash": {
+      "status": "completed",
+      "strict_applicable": 0,
+      "strict_total": 4,
+      "recount_applicable": 2,
+      "recount_total": 4,
+      "candidates": {
+        "comparisons": {
+          "strict_git_apply_check": false,
+          "strict_diagnostic": "error: corrupt patch at line 89",
+          "recount_git_apply_check": false,
+          "recount_context_failure": "src/engine/tests.rs:204"
+        },
+        "integer-maths": {
+          "strict_git_apply_check": false,
+          "strict_diagnostic": "error: corrupt patch at line 69",
+          "recount_git_apply_check": false,
+          "recount_context_failure": "src/engine/parser.rs:76; src/engine/tests.rs:212"
+        },
+        "names-notes": {
+          "strict_git_apply_check": false,
+          "strict_diagnostic": "error: corrupt patch at line 47",
+          "recount_git_apply_check": true,
+          "recount_context_failure": null,
+          "isolated_review": {
+            "build_succeeded": true,
+            "cargo_tests_passed": 34,
+            "cargo_tests_total": 34,
+            "designated_cli_passed": 21,
+            "designated_cli_total": 21,
+            "additional_edge_failure": "Checker accepted unapproved note: syntax (exit 0).",
+            "merge_ready": false
+          }
+        },
+        "text-joining": {
+          "strict_git_apply_check": false,
+          "strict_diagnostic": "error: corrupt patch at line 33",
+          "recount_git_apply_check": true,
+          "recount_context_failure": null,
+          "isolated_review": {
+            "build_succeeded": true,
+            "cargo_tests_passed": 32,
+            "cargo_tests_total": 32,
+            "designated_cli_passed": 8,
+            "designated_cli_total": 8,
+            "additional_edge_failure": "Valid stored variable x in show x with 3 rejected as a multiplication symbol (exit 1).",
+            "merge_ready": false
+          }
+        }
+      }
+    },
+    "claude-opus-5.5": {
+      "status": "errored",
+      "reason": "Provider rejected estimated maximum cost reservation (insufficient quota); no candidate scored."
+    },
+    "gpt-6.3-astra": {
+      "status": "completed",
+      "strict_applicable": 0,
+      "strict_total": 4,
+      "recount_applicable": 4,
+      "recount_total": 4,
+      "candidates": {
+        "comparisons": {
+          "strict_git_apply_check": false,
+          "strict_diagnostic": "error: corrupt patch at line 67",
+          "recount_git_apply_check": true,
+          "recount_context_failure": null,
+          "semantic_status": "not_scored_at_snapshot"
+        },
+        "integer-maths": {
+          "strict_git_apply_check": false,
+          "strict_diagnostic": "error: corrupt patch at line 254",
+          "recount_git_apply_check": true,
+          "recount_context_failure": null,
+          "semantic_status": "not_scored_at_snapshot"
+        },
+        "names-notes": {
+          "strict_git_apply_check": false,
+          "strict_diagnostic": "error: corrupt patch at line 40",
+          "recount_git_apply_check": true,
+          "recount_context_failure": null,
+          "semantic_status": "not_scored_at_snapshot"
+        },
+        "text-joining": {
+          "strict_git_apply_check": false,
+          "strict_diagnostic": "error: corrupt patch at line 125",
+          "recount_git_apply_check": true,
+          "recount_context_failure": null,
+          "semantic_status": "not_scored_at_snapshot"
+        }
+      }
+    },
+    "gemini-4-neon": {
+      "status": "pending_at_snapshot"
+    }
+  },
+  "integrated_candidates": 0
+}
