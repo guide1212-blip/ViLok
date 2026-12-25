@@ -1,4 +1,5 @@
 pub mod budget;
+pub mod decimal;
 pub mod engine;
 pub mod permission;
 pub mod web;
