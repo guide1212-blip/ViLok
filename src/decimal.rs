@@ -1,10 +1,8 @@
-//! Experimental exact base-ten number foundation for a future ViLok release.
+//! Exact base-ten number core used by ViLok's source interpreter.
 //!
-//! **Not active language syntax.** The parser, checker, runner and WebAssembly
-//! exports do not use this module yet. Sajid approved the decimal semantics in
-//! [`docs/decisions.md`](../docs/decisions.md) for a release after 0.3, but the
-//! storage range, trailing-zero display, rounding-expression placement and
-//! dependency choice are still open. See
+//! Source syntax supports decimal literals, arithmetic, division, number
+//! input and explicit rounding. The storage range, trailing-zero display and
+//! other implementation choices remain documented proposals in
 //! [`docs/design/exact-decimals.md`](../docs/design/exact-decimals.md).
 //!
 //! The implementation is a checked native Rust coefficient plus decimal scale
@@ -84,6 +82,8 @@ pub enum DecimalError {
     LiteralTooSmall,
     /// A divisor was zero.
     DivisionByZero,
+    /// A divisor was zero while finding a remainder.
+    RemainderByZero,
     /// A result is at or above 2^63.
     ResultTooLarge,
     /// A result is below -2^63.
@@ -113,6 +113,9 @@ impl fmt::Display for DecimalError {
             Self::LiteralTooSmall => formatter
                 .write_str("This number is too small. The smallest number is -9223372036854775808."),
             Self::DivisionByZero => formatter.write_str("You cannot divide by zero."),
+            Self::RemainderByZero => {
+                formatter.write_str("You cannot find a remainder after dividing by zero.")
+            }
             Self::ResultTooLarge => formatter.write_str("The result is too large."),
             Self::ResultTooSmall => formatter.write_str("The result is too small."),
             Self::ResultNeedsTooManyPlaces => write!(
@@ -492,6 +495,20 @@ impl Decimal {
         Self::finish_division(rounded, negative)
     }
 
+    /// Exact remainder with the sign of the dividend.
+    pub fn checked_rem(self, other: Self) -> Result<Self, DecimalError> {
+        if other.coefficient == 0 {
+            return Err(DecimalError::RemainderByZero);
+        }
+        let scale = self.scale.max(other.scale);
+        let left = Self::align(self.coefficient, self.scale, scale)?;
+        let right = Self::align(other.coefficient, other.scale, scale)?;
+        let remainder = left
+            .checked_rem(right)
+            .ok_or(DecimalError::ResultTooLarge)?;
+        Self::from_parts(remainder, scale)
+    }
+
     /// Explicit rounding to `places` decimal places, ties away from zero.
     pub fn round_to(self, places: u32) -> Result<Self, DecimalError> {
         if places > u32::from(MAX_SCALE) {
@@ -536,6 +553,15 @@ impl Decimal {
             .checked_neg()
             .ok_or(DecimalError::ResultTooLarge)?;
         Self::from_parts(coefficient, self.scale)
+    }
+
+    /// Absolute value, checked against ViLok's positive range.
+    pub fn checked_abs(self) -> Result<Self, DecimalError> {
+        if self.coefficient < 0 {
+            self.checked_neg()
+        } else {
+            Ok(self)
+        }
     }
 }
 

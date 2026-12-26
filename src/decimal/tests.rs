@@ -213,6 +213,37 @@ fn division_covers_exact_repeating_negative_and_zero() {
 }
 
 #[test]
+fn remainder_and_absolute_value_are_exact_and_checked() {
+    for (left, right, expected) in [
+        ("17", "5", "2"),
+        ("-17", "5", "-2"),
+        ("17", "-5", "2"),
+        ("-17", "-5", "-2"),
+        ("1.25", "0.5", "0.25"),
+        ("-1.25", "0.5", "-0.25"),
+        ("0.3", "0.1", "0"),
+        ("1", "0.000000000000000001", "0"),
+    ] {
+        assert_eq!(
+            d(left).checked_rem(d(right)).unwrap().to_string(),
+            expected,
+            "{left} remainder {right}"
+        );
+    }
+    assert_eq!(
+        d("5").checked_rem(d("0")),
+        Err(DecimalError::RemainderByZero)
+    );
+    assert_eq!(d("0").checked_abs().unwrap(), d("0"));
+    assert_eq!(d("5").checked_abs().unwrap(), d("5"));
+    assert_eq!(d("-5.25").checked_abs().unwrap(), d("5.25"));
+    assert_eq!(
+        d("-9223372036854775808").checked_abs(),
+        Err(DecimalError::ResultTooLarge)
+    );
+}
+
+#[test]
 fn division_rounds_ties_away_from_zero_and_keeps_exact_values() {
     for (left, right, expected) in [
         ("1", "20000000000", "0.0000000001"),

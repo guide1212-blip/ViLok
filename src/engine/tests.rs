@@ -750,6 +750,26 @@ fn comparisons_cover_every_word_and_edge() {
 }
 
 #[test]
+fn comparisons_evaluate_full_numeric_expressions_and_short_circuit() {
+    assert_eq!(
+        run(
+            "if (2 + 3) is at least (6 - 1)\nshow \"matched\"\nend if\n\
+if no and 1 / 0 is 0\nshow \"unreachable\"\nend if\n\
+if yes or 1 / 0 is 0\nshow \"short-circuited\"\nend if",
+            ""
+        ),
+        "matched\nshort-circuited\n"
+    );
+    let error = check("if 1 / 0 is 0\nshow \"unreachable\"\nend if").unwrap();
+    assert!(
+        error
+            .run(&mut &b""[..], &mut Vec::new())
+            .unwrap_err()
+            .contains("You cannot divide by zero.")
+    );
+}
+
+#[test]
 fn and_or_conditions_check_full_comparisons() {
     fn decide(condition: &str) -> String {
         run(
@@ -952,6 +972,71 @@ fn exact_decimal_arithmetic_and_rounding_run_in_source() {
     rejects("repeat 3.5 times\nend repeat", "whole number");
     rejects("set price2 to 1", "not digits");
     rejects("set price to 2.", "digits on both sides");
+}
+
+#[test]
+fn numeric_helpers_and_exact_text_conversions_run_in_source() {
+    let source = "set amount to -7.5\n\
+set magnitude to absolute value of amount\n\
+set leftover to remainder of amount divided by 2\n\
+set low to smaller of (magnitude + 2), 10\n\
+set high to larger of low, 6\n\
+set parsed to number from \" 12.50 \"\n\
+set printed to text from parsed\n\
+show magnitude\n\
+show leftover\n\
+show low\n\
+show high\n\
+show parsed\n\
+show printed";
+    assert_eq!(run(source, ""), "7.5\n-1.5\n9.5\n9.5\n12.5\n12.5\n");
+    assert_eq!(run("show remainder of 8 divided by 3", ""), "2\n");
+    assert_eq!(run("show absolute value of -5", ""), "5\n");
+    assert_eq!(
+        run(
+            "set absolute to 1\nset remainder to 2\nset smaller to 3\nset larger to 4\nshow absolute\nshow remainder\nshow smaller\nshow larger",
+            ""
+        ),
+        "1\n2\n3\n4\n"
+    );
+    rejects(
+        "set amount to \"ten\"\nset result to remainder of amount divided by 2",
+        "Use numbers with",
+    );
+    rejects(
+        "set value to smaller of 1, \"two\"",
+        "Use numbers with 'smaller of' or 'larger of'.",
+    );
+    rejects("set value to number from 3", "'number from' needs text");
+    rejects("set value to text from \"3\"", "'text from' needs a number");
+    rejects(
+        "show absolute value of",
+        "Add a number after 'absolute value of'",
+    );
+    rejects(
+        "show remainder of 8 divided by",
+        "Add a number after 'divided by'",
+    );
+    rejects("show smaller of 1,", "Add a number after the comma");
+    rejects("show number from", "Add text after 'number from'");
+
+    let program = check("set value to number from \"ten\"").unwrap();
+    let error = program.run(&mut &b""[..], &mut Vec::new()).unwrap_err();
+    assert!(error.contains("This text is not a supported number."));
+    let program = check("show remainder of 5 divided by 0").unwrap();
+    let error = program.run(&mut &b""[..], &mut Vec::new()).unwrap_err();
+    assert!(error.contains("You cannot find a remainder after dividing by zero."));
+    let program = check("show absolute value of -9223372036854775808").unwrap();
+    let error = program.run(&mut &b""[..], &mut Vec::new()).unwrap_err();
+    assert!(error.contains("The result is too large."));
+    let program = check("show number from \"1e3\"").unwrap();
+    let error = program.run(&mut &b""[..], &mut Vec::new()).unwrap_err();
+    assert!(error.contains("exponent notation"));
+    let long_text = "1".repeat(65);
+    let source = format!("show number from \"{long_text}\"");
+    let program = check(&source).unwrap();
+    let error = program.run(&mut &b""[..], &mut Vec::new()).unwrap_err();
+    assert!(error.contains("64 bytes or fewer"));
 }
 
 #[test]
