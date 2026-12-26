@@ -103,6 +103,13 @@ show moved
 - Why: This gives predictable money calculations and a useful answer to `7 / 2`. See [examples and trade-offs](design/arithmetic.md).
 - What was ruled out: Silent whole-number division, binary floating point for money and adding decimal dependencies to 0.3. Storage choices and display formatting remain open.
 
+### Bounded list source syntax
+
+- Date: 2026-12-26
+- Decision: Use comma-separated literals (`set fruits to list of "apple", "banana"`), `length of fruits`, one-based `item 1 of fruits`, `add "orange" to fruits`, `remove item 2 from fruits`, and `replace item 1 of fruits with "pear"`. Lists hold one kind of scalar value, cannot contain other lists, preserve insertion order and allow duplicates. An invalid index reports an error; it never wraps. A list variable cannot be copied to another name.
+- Why: This exposes the existing bounded list foundation through ordinary source while keeping indexing consistent and list updates predictable.
+- What was ruled out: The earlier `an empty list` / `count of` / remove-by-value wording is not part of this slice. Empty-list construction, insertion, iteration, list equality and mutable aliasing remain undecided and unavailable.
+
 ### File access
 
 - Date: 2026-12-26
@@ -122,7 +129,7 @@ show moved
 - The full list of commands in version 1. A draft exists and is waiting for Sajid's approval: https://claude.ai/artifact/8jsLoR9ZGT3yhFmfWFFcMq
 - The remaining permission details include saved grants, deletion recovery, websites and secrets.
 - How a program describes a window and its buttons. A draft exists and is waiting for Sajid's approval.
-- Questions 10, 11 and 13–15 in [decisions needed](design/decisions-needed.md) cover lists, failure handling, file types, secrets and window wording.
+- The remaining list iteration and empty-list choices, question 11 and questions 13–15 in [decisions needed](design/decisions-needed.md) are unresolved.
 - Task semantics remain proposals. Open choices, including recursion, input mutability, returns, type checking and host-selected depth/work limits, are tracked in [program structure](design/program-structure.md#experimental-rust-foundation-not-language-behavior). The experimental Rust call-frame API and [static semantic checker](design/static-semantic-checker.md) are not approved language decisions.
 
 ## Weak spots to watch

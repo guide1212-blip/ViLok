@@ -54,17 +54,21 @@ This is a small feature with clear value in windows (a ticked box) and loops ("f
 
 ### Lists
 
-From [language-proposals.md](../language-proposals.md#3-lists).
+The initial source-language slice is approved in
+[decisions.md](../decisions.md#bounded-list-source-syntax).
 
 | | |
 | --- | --- |
-| Create | `set basket to an empty list`, then `add "milk" to basket` |
+| Create | `set basket to list of "milk", "bread"` |
 | Display | `show basket` prints the items separated by commas: `milk, bread` |
-| Compare | Not allowed. Compare items inside `for each` |
-| Operations | `add`, `remove`, `for each`, `count of` |
-| Errors | Mixing text and numbers in one list, removing an item that isn't there, changing a list during its own loop |
+| Read | `length of basket`, `item 1 of basket`; item numbers start at 1 |
+| Compare | Not allowed yet |
+| Operations | `add "eggs" to basket`, `remove item 2 from basket`, `replace item 1 of basket with "oat milk"` |
+| Errors | Mixing text and numbers, invalid or missing item numbers, exceeding a bounded list/run allowance |
 
-One kind of item per list, fixed by the first `add`. A list of lists is not allowed.
+One kind of item per list. A list of lists is not allowed. Duplicate values
+are allowed, and updates preserve insertion order. Empty-list construction,
+insertion and `for each` remain undecided and are not available in source.
 
 ### Records (later)
 
@@ -79,7 +83,7 @@ show amount of expense
 
 `of` is already the "part of" word (`count of basket`). Records are useful but they double the checker's work (each part has its own kind), so they belong after version 1. Lists of records come with them.
 
-The internal Rust experiment is documented in
+The internal Rust record experiment is documented in
 [`bounded-records.md`](bounded-records.md). It does not add parser, checker,
 runner or WebAssembly syntax. The exact names, access word, mutability rule,
 equality rule and fixed/flexible layout remain waiting for Sajid.

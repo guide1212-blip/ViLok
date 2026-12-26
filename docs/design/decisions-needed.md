@@ -2,7 +2,7 @@
 
 The 15 questions that matter most, in the order that unblocks interpreter work. Each has a recommendation, but none is decided until it's recorded in [decisions.md](../decisions.md).
 
-**Questions 1 to 7 were approved on 2026-12-26** and are recorded in decisions.md. They're kept below for the reasoning. Questions 8 and 9 were resolved for [a later release](../decisions.md#decimal-arithmetic). Question 12 was [resolved for files](../decisions.md#file-access). Questions 10, 11 and 13 to 15 remain open.
+**Questions 1 to 7 were approved on 2026-12-26** and are recorded in decisions.md. They're kept below for the reasoning. Questions 8 and 9 were resolved for [a later release](../decisions.md#decimal-arithmetic). Question 10's initial source-language list slice and question 12 were [resolved](../decisions.md#bounded-list-source-syntax). Empty-list construction, iteration and mutation-during-iteration remain open; questions 11 and 13 to 15 remain open.
 
 ### 1. Comparison words
 
@@ -66,11 +66,11 @@ The 15 questions that matter most, in the order that unblocks interpreter work. 
 - **Alternative:** Whole-number division with a remainder. Surprising for money.
 - **Build:** Small once decimals exist.
 
-### 10. Lists
+### 10. Lists (initial source slice decided)
 
-- **Recommended:** `set basket to an empty list`, `add "milk" to basket`, `remove "milk" from basket`, `for each item in basket` ... `end for`, `count of basket`. One kind of item per list.
-- **Alternative:** Literal lists like `a list of "milk", "bread"`. Shorter for fixed lists but adds commas and a second way to build one.
-- **Build:** Medium. Needs a size limit.
+The initial syntax is recorded in [decisions.md](../decisions.md#bounded-list-source-syntax): `list of`, `length of`, one-based `item N of`, `add`, indexed `remove` and indexed `replace`. Items are homogeneous, nested lists are excluded, and invalid indexes fail clearly.
+
+Still open: typed empty-list construction, `for each` wording and scope, and whether a future loop may mutate the list it reads. The experimental module supports more operations than the source language currently exposes.
 
 ### 11. Handling a failure
 
