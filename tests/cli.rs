@@ -138,6 +138,35 @@ end repeat",
 }
 
 #[test]
+fn run_executes_a_source_task_through_the_cli() {
+    let path = std::env::temp_dir().join(format!(
+        "vilok-task-{}-{}.vilok",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::write(
+        &path,
+        "set result to double using 21\n\
+show result\n\
+task double using amount as number\n\
+give back amount * 2\n\
+end task",
+    )
+    .unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_vilok"))
+        .arg("run")
+        .arg(&path)
+        .output()
+        .unwrap();
+    std::fs::remove_file(path).unwrap();
+    assert!(output.status.success());
+    assert_eq!(output.stdout, b"42\n");
+}
+
+#[test]
 fn bad_arguments_and_missing_files_fail() {
     for args in [
         vec![],

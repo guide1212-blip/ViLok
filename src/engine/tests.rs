@@ -58,6 +58,81 @@ fn repeat_accepts_checked_numeric_expressions() {
 }
 
 #[test]
+fn source_tasks_return_checked_values_in_private_frames() {
+    let source = "set original to 4\n\
+set doubled to double using original + 1\n\
+show doubled\n\
+show original\n\
+task double using amount as number\n\
+set amount to amount * 2\n\
+give back amount\n\
+end task";
+    assert_eq!(run(source, ""), "10\n4\n");
+
+    rejects(
+        "set result to double using \"four\"\ntask double using amount as number\ngive back amount\nend task",
+        "Input 'amount' for task 'double' must be numbers, not text.",
+    );
+    rejects(
+        "set result to double using\ntask double using amount as number\ngive back amount\nend task",
+        "Task 'double' needs 1 input, but this call supplies 0 inputs.",
+    );
+    rejects(
+        "task double using amount as number\nshow amount\nend task",
+        "End a task with 'give back value' to return its result.",
+    );
+    rejects(
+        "task outer using amount as number\nset result to inner using amount\ngive back result\nend task\n\
+task inner using value as number\ngive back value\nend task",
+        "A task cannot call another task in this draft.",
+    );
+
+    let failing = check(
+        "set result to inverse using 0\n\
+task inverse using amount as number\n\
+give back 1 / amount\n\
+end task",
+    )
+    .unwrap();
+    let error = failing.run(&mut &b""[..], &mut Vec::new()).unwrap_err();
+    assert!(error.contains("Line 3: You cannot divide by zero."));
+}
+
+#[test]
+fn source_tasks_accept_typed_inputs_and_boolean_results() {
+    let source = "set greeting to greet using \"Maya\", 2\n\
+set welcome as boolean to can_enter using 18, yes\n\
+show greeting\n\
+if welcome\n\
+show \"welcome\"\n\
+end if\n\
+task greet using name as text, copies as number\n\
+give back \"Hello\" with name\n\
+end task\n\
+task can_enter using age as number, ready as boolean\n\
+give back age is at least 18 and ready\n\
+end task";
+    assert_eq!(run(source, ""), "Hello Maya\nwelcome\n");
+
+    let nested_argument = "set total to sum using (smaller of 7, 3), 4\n\
+show total\n\
+task sum using left as number, right as number\n\
+give back left + right\n\
+end task";
+    assert_eq!(run(nested_argument, ""), "7\n");
+}
+
+#[test]
+fn task_keywords_remain_available_as_names_outside_task_syntax() {
+    let source = "set task to 1\n\
+set using to task + 2\n\
+set give to using + 1\n\
+set back to give + 1\n\
+show back";
+    assert_eq!(run(source, ""), "5\n");
+}
+
+#[test]
 fn price_example() {
     assert_eq!(run(include_str!("../../examples/price.vilok"), ""), "25\n");
 }

@@ -29,6 +29,16 @@ enum Value {
 }
 
 impl Value {
+    fn kind(&self) -> Kind {
+        match self {
+            Self::Number(_) => Kind::Number,
+            Self::Text(_) => Kind::Text,
+            Self::Boolean(_) => Kind::Boolean,
+            Self::List(list) => Kind::List(list.borrow().kind().expect("lists are not empty")),
+            Self::Record(_) => Kind::Record,
+        }
+    }
+
     fn as_text(&self, limit: usize) -> Result<String, String> {
         match self {
             Self::Text(text) => Ok(text.to_string()),
@@ -121,6 +131,7 @@ enum Action<'a> {
     ListAdd(&'a str, Expression<'a>),
     ListRemove(&'a str, Term<'a>),
     ListReplace(&'a str, Term<'a>, Expression<'a>),
+    TaskAssign(&'a str, &'a str, Vec<Expression<'a>>),
     If(Condition<'a>, Program<'a>, Program<'a>),
     Repeat(Expression<'a>, Program<'a>),
     ForEach(&'a str, &'a str, Program<'a>),
@@ -136,7 +147,26 @@ struct Step<'a> {
     line: usize,
     action: Action<'a>,
 }
-pub struct Program<'a>(Vec<Step<'a>>);
+
+#[derive(Clone)]
+struct TaskParameter<'a> {
+    name: &'a str,
+    kind: Kind,
+}
+
+struct TaskDefinition<'a> {
+    name: &'a str,
+    parameters: Vec<TaskParameter<'a>>,
+    return_kind: Kind,
+    body: Program<'a>,
+    return_value: Expression<'a>,
+    return_line: usize,
+}
+
+pub struct Program<'a> {
+    steps: Vec<Step<'a>>,
+    tasks: Vec<TaskDefinition<'a>>,
+}
 
 type Values<'a> = HashMap<&'a str, Value>;
 
@@ -497,6 +527,7 @@ impl Condition<'_> {
 
 struct Run<'a, 'io> {
     values: Values<'a>,
+    tasks: &'a [TaskDefinition<'a>],
     reader: AnswerReader<'io>,
     output: LimitedWriter<'io>,
     value_limit: usize,
@@ -504,12 +535,31 @@ struct Run<'a, 'io> {
     record_budget: RecordRunBudget,
     started: usize,
     completed: usize,
+    task_depth: usize,
+    task_frame: bool,
 }
 
 const WRITE_ERROR: &str = "Could not show the result. Check that your terminal is open.";
 const MAX_NUMBER_TEXT_BYTES: usize = 64;
+const MAX_TASK_CALL_DEPTH: usize = 16;
+const MAX_TASK_FRAME_VALUES: usize = 256;
 
 impl<'a> Run<'a, '_> {
+    fn set_value(&mut self, name: &'a str, value: Value) -> Result<(), String> {
+        if !self.values.contains_key(name) {
+            if self.task_frame && self.values.len() >= MAX_TASK_FRAME_VALUES {
+                return Err(format!(
+                    "A task call can hold at most {MAX_TASK_FRAME_VALUES} input and local values."
+                ));
+            }
+            self.values
+                .try_reserve(1)
+                .map_err(|_| "Not enough memory to store this value.".to_string())?;
+        }
+        self.values.insert(name, value);
+        Ok(())
+    }
+
     fn write_error(&self) -> String {
         if self.output.reached() {
             format!(
@@ -595,7 +645,7 @@ impl<'a> Run<'a, '_> {
     }
 
     fn block(&mut self, program: &Program<'a>) -> Result<(), String> {
-        for Step { line, action } in &program.0 {
+        for Step { line, action } in &program.steps {
             let completed = self.completed;
             let fail = |why: &str| format!("Line {line}: {why} Steps completed: {completed}.");
             self.count(*line)?;
@@ -604,7 +654,7 @@ impl<'a> Run<'a, '_> {
                     let value = expression
                         .evaluate(&self.values, self.value_limit, &self.list_budget)
                         .map_err(|why| fail(&why))?;
-                    self.values.insert(name, value);
+                    self.set_value(name, value).map_err(|why| fail(&why))?;
                 }
                 Action::RecordCreate(name, entries) => {
                     let mut specs = Vec::new();
@@ -636,8 +686,8 @@ impl<'a> Run<'a, '_> {
                         &self.record_budget,
                     )
                     .map_err(|error| fail(&error.to_string()))?;
-                    self.values
-                        .insert(name, Value::Record(Rc::new(RefCell::new(record))));
+                    self.set_value(name, Value::Record(Rc::new(RefCell::new(record))))
+                        .map_err(|why| fail(&why))?;
                 }
                 Action::RecordSet(name, field, expression) => {
                     let value = expression
@@ -662,7 +712,7 @@ impl<'a> Run<'a, '_> {
                 }
                 Action::Ask(name, kind) => {
                     let answer = self.ask(name, *kind).map_err(|why| fail(&why))?;
-                    self.values.insert(name, answer);
+                    self.set_value(name, answer).map_err(|why| fail(&why))?;
                 }
                 Action::ListAdd(name, expression) => {
                     let value = expression
@@ -694,6 +744,73 @@ impl<'a> Run<'a, '_> {
                         .borrow_mut()
                         .replace_at(index, element)
                         .map_err(|error| fail(&error.to_string()))?;
+                }
+                Action::TaskAssign(name, task_name, arguments) => {
+                    let task = self
+                        .tasks
+                        .iter()
+                        .find(|task| task.name == *task_name)
+                        .expect("checked task calls have a definition");
+                    if self.task_depth >= MAX_TASK_CALL_DEPTH {
+                        return Err(fail("This run reached its task call-depth limit."));
+                    }
+                    let mut argument_values = Vec::new();
+                    argument_values
+                        .try_reserve_exact(arguments.len())
+                        .map_err(|_| fail("Not enough memory to prepare these task inputs."))?;
+                    for argument in arguments {
+                        argument_values.push(
+                            argument
+                                .evaluate(&self.values, self.value_limit, &self.list_budget)
+                                .map_err(|why| fail(&why))?,
+                        );
+                    }
+                    if argument_values.len() != task.parameters.len() {
+                        return Err(fail("This task call has the wrong number of inputs."));
+                    }
+                    for (parameter, value) in task.parameters.iter().zip(&argument_values) {
+                        if value.kind() != parameter.kind {
+                            return Err(fail(&format!(
+                                "Input '{}' for task '{}' has the wrong kind.",
+                                parameter.name, task.name
+                            )));
+                        }
+                    }
+                    let mut frame = HashMap::new();
+                    frame
+                        .try_reserve(task.parameters.len())
+                        .map_err(|_| fail("Not enough memory to start this task."))?;
+                    for (parameter, value) in task.parameters.iter().zip(argument_values) {
+                        frame.insert(parameter.name, value);
+                    }
+
+                    let caller_values = std::mem::replace(&mut self.values, frame);
+                    let caller_task_frame = self.task_frame;
+                    self.task_depth += 1;
+                    self.task_frame = true;
+                    let result = self.block(&task.body).and_then(|()| {
+                        self.count(task.return_line)?;
+                        let completed = self.completed;
+                        let value = task
+                            .return_value
+                            .evaluate(&self.values, self.value_limit, &self.list_budget)
+                            .map_err(|why| {
+                                format!(
+                                    "Line {}: {why} Steps completed: {completed}.",
+                                    task.return_line
+                                )
+                            })?;
+                        self.completed += 1;
+                        Ok(value)
+                    });
+                    self.task_depth -= 1;
+                    self.task_frame = caller_task_frame;
+                    self.values = caller_values;
+                    let value = result?;
+                    if value.kind() != task.return_kind {
+                        return Err(fail("The task returned a value of the wrong kind."));
+                    }
+                    self.set_value(name, value).map_err(|why| fail(&why))?;
                 }
                 Action::If(condition, yes, no) => {
                     let matched = condition
@@ -729,8 +846,7 @@ impl<'a> Run<'a, '_> {
                     };
                     let list = Rc::clone(list);
                     let result = list.borrow().try_for_each(|item| {
-                        self.values
-                            .insert(name, value_from_list_element(item.clone()));
+                        self.set_value(name, value_from_list_element(item.clone()))?;
                         self.block(body)
                     });
                     self.values.remove(name);
@@ -779,6 +895,7 @@ impl<'a> Program<'a> {
     ) -> Result<(), String> {
         let mut run = Run {
             values: Values::new(),
+            tasks: &self.tasks,
             reader: AnswerReader::new(input, budgets),
             output: LimitedWriter::new(output, budgets.output_bytes),
             value_limit: budgets.value_bytes,
@@ -786,6 +903,8 @@ impl<'a> Program<'a> {
             record_budget: RecordRunBudget::new(),
             started: 0,
             completed: 0,
+            task_depth: 0,
+            task_frame: false,
         };
         run.block(self)
     }

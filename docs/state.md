@@ -44,6 +44,13 @@ Use the [ViLok board](https://github.com/users/sazid63/projects/2/views/1) and l
   present these operations as supported syntax. See
   [Draft PR #8](https://github.com/guide1212-blip/ViLok/pull/8).
 
+- A candidate source-level task slice is on `work/task-source-draft`. Typed
+  scalar inputs, private frames, return expressions and assignment calls are
+  connected to the interpreter. Calls between tasks, zero-input tasks,
+  procedures, collection inputs/results and recursion remain out of scope for
+  this draft. See [the proposal](design/program-structure.md#source-level-draft-slice-not-approved).
+  See also [Draft PR #10](https://github.com/guide1212-blip/ViLok/pull/10).
+
 - Full numeric expressions are accepted as `repeat` counts on
   `work/repeat-expression-counts-draft`. They are evaluated once when the loop
   starts and must result in a whole number. This is a proposal, not yet part of
@@ -100,5 +107,5 @@ The number range, lowercase name rules, list caps, depth of 32 blocks and 32 bra
 | Explicit scalar types | Proposal: `set name as text/number/boolean to value` | Implemented on draft branch; optional annotation scope remains open | Shared Rust engine; native/WASM validation passes | [Draft PR #7](https://github.com/guide1212-blip/ViLok/pull/7) |
 | Numeric operations | Proposal: `remainder of`, `absolute value of`, `smaller/larger of`, `number/text from` | Implemented on draft branch; wording and edge cases need review | Shared Rust decimal core; native/WASM validation passes | [Draft PR #8](https://github.com/guide1212-blip/ViLok/pull/8) |
 | Repeat-count expressions | Proposal: `repeat numeric_expression times` | Implemented on draft branch; extension needs review | Shared Rust engine; native/WASM validation passes | [Draft PR #9](https://github.com/guide1212-blip/ViLok/pull/9) |
-| Bounded tasks and returns | None approved | Internal Rust foundation only | Not exposed | #42 |
+| Bounded tasks and returns | Proposal: typed scalar inputs, `give back`, and `set result to task using inputs` | Source-level draft implemented; semantics and scope need review | Shared Rust engine; native/WASM validation passes | [Draft PR #10](https://github.com/guide1212-blip/ViLok/pull/10) |
 | Structured failures | None approved | Internal Rust foundation only | Not exposed | #43 |
