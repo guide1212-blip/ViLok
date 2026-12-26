@@ -1,11 +1,9 @@
 # Bounded records: API, options and open choices
 
-**Status: proposal plus an experimental internal module.** Record syntax is
-not approved. The module in [`src/record.rs`](../../src/record.rs) and
-[`src/record/tests.rs`](../../src/record/tests.rs) does not change the parser,
-checker, runner, terminal commands, WebAssembly exports, examples or active
-syntax. No parser or engine value can reach this API until Sajid approves
-wording and semantics.
+**Status: draft source integration; syntax and semantics still need approval.**
+This branch connects the module in [`src/record.rs`](../../src/record.rs) to
+the parser, checker and normal runner with one proposed syntax. It is kept out
+of the approved guide/specification until Sajid decides the open questions.
 
 This branch is separate from the OpenCode structured-failure work and PR #42,
 which adds the experimental bounded task foundation. It does not edit task
@@ -76,27 +74,48 @@ This is useful for small, user-shaped records or imports, but it moves
 unknown-name and type mistakes to individual updates. Flexible records can
 grow to their same field and text caps.
 
-## Illustrative English-like examples: PROPOSAL only
+## Draft source syntax proposal
 
-These are deliberately not runnable ViLok syntax:
-
-```text
-PROPOSAL: make a record for expense
-PROPOSAL: set expense item's text to "Lunch"
-PROPOSAL: set expense amount to 12.50
-PROPOSAL: show expense amount
-```
-
-Another fixed-layout sketch:
+The draft branch accepts this candidate form in the normal interpreter:
 
 ```text
-PROPOSAL: a student record has name as text and grade as text
-PROPOSAL: set student name to "Asha"
-PROPOSAL: set student grade to "A"
+set product to record
+    name: "Notebook"
+    quantity: 12
+    unit_price: 2.50
+end record
+set quantity of product to 15
+set inventory_value to (quantity of product) * (unit_price of product)
+show name of product
+show "Stock value:" with inventory_value
+show product
 ```
 
-The exact field-access words, record creation words and update words need
-Sajid's approval. None of these lines is parsed or accepted today.
+`record` starts a non-empty block; each field uses a unique lowercase
+snake_case name and one text or number expression. The record has a fixed
+schema after construction. `field of record` reads a field in ordinary
+expressions, and `set field of record to value` updates an existing field of
+the same kind. Fields display in name order; text values are quoted. Unknown
+or mistyped fields fail during checking. A failed runtime update is atomic.
+Records cannot be copied, compared, nested, or stored in lists in this draft.
+`record` remains contextual so an existing variable with that name still
+works.
+
+The executable draft example is
+[`examples/record-basics.vilok`](../../examples/record-basics.vilok). It
+prints:
+
+```text
+Notebook
+Stock value: 37.5
+name="Notebook", quantity=15, unit_price=2.5
+```
+
+This is a draft, not an accepted language contract. In particular, the
+`field of record` wording may conflict with a variable named `field`, and
+list-of-record composition needs explicit copy and shared-budget semantics.
+The remaining choices below require maintainer approval before this syntax is
+treated as stable.
 
 ## Limits
 
@@ -137,18 +156,19 @@ of confirmed decisions.
 
 ## Verification matrix
 
-The module is intended to pass the same package checks as the rest of ViLok:
+The draft source integration is exercised through the normal interpreter:
 
 | Check | Result |
 | --- | --- |
-| Record unit tests | 24 tests in this branch |
-| Format | `cargo fmt --check` |
-| Lint | `cargo clippy --locked --all-targets -- -D warnings` |
-| Test | `cargo test --locked` |
-| Release build | `cargo build --locked --release` |
-| Existing acceptance suite | unchanged from the 72-case run profile |
+| Record source tests | constructor, lookup, update, duplicate/missing fields, type mismatch, alias rejection and nested-value rejection |
+| Executable example | `cargo run -- run examples/record-basics.vilok` |
+| Format | `cargo fmt --check` passed |
+| Native tests | `cargo test --locked` passed: 240 passed, 0 failed, 2 ignored |
+| Lint | `cargo clippy --locked --all-targets -- -D warnings` passed |
+| Native release | `cargo build --locked --release` passed |
+| WebAssembly | web-ui format, Clippy and release build for `wasm32-unknown-unknown` passed |
 
-The 24 count includes field-name and text boundaries, fixed-schema and
-flexible duplicates, unknown fields, type mismatches, deterministic iteration,
-atomic update failures, exact decimals, shared live accounting and drop
-release.
+The existing record-core tests continue to cover field-name and text
+boundaries, fixed-schema and flexible duplicates, unknown fields, type
+mismatches, deterministic iteration, atomic update failures, exact decimals,
+shared live accounting and drop release.

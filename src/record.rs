@@ -1,8 +1,8 @@
-//! Experimental bounded, typed record foundation for a future ViLok release.
+//! Bounded, typed record foundation and draft source-language integration.
 //!
-//! **Not active language syntax.** The parser, checker, runner, terminal
-//! commands and WebAssembly exports do not use this module. It provides only
-//! an internal Rust API for a future record decision.
+//! The current feature branch wires this module into the normal interpreter
+//! using proposed record syntax. That syntax is not approved or part of the
+//! stable language specification yet.
 //!
 //! A record is a named collection of bounded fields. Fields stay in name
 //! order, duplicate names are refused, unknown names are refused for fixed

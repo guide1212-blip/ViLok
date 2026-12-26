@@ -44,6 +44,10 @@
         {
           "name": "keyword.control.repeat.vilok",
           "match": "\\b(repeat|times|end\\s+repeat)\\b"
+        },
+        {
+          "name": "keyword.control.record.vilok",
+          "match": "\\bend\\s+record\\b"
         }
       ]
     },
@@ -79,7 +83,7 @@
       "patterns": [
         {
           "name": "keyword.other.vilok",
-          "match": "\\b(for|text|a|number|as|list|length|item|of)\\b"
+          "match": "\\b(for|text|a|number|as|list|length|item|of|record)\\b"
         }
       ]
     },

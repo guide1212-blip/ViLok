@@ -59,6 +59,7 @@ fn every_example_checks_without_prompting() {
         "discount.vilok",
         "decimal.vilok",
         "list-basics.vilok",
+        "record-basics.vilok",
     ] {
         let output = check(name);
         assert_success(&output);
@@ -117,6 +118,20 @@ fn list_example_runs() {
     assert_eq!(
         text(&lists.stdout).lines().collect::<Vec<_>>(),
         vec!["Items: 3", "First: milk", "milk, wholegrain bread, apples"]
+    );
+}
+
+#[test]
+fn record_example_runs() {
+    let records = run("record-basics.vilok", b"");
+    assert_success(&records);
+    assert_eq!(
+        text(&records.stdout).lines().collect::<Vec<_>>(),
+        vec![
+            "Notebook",
+            "Stock value: 37.5",
+            "name=\"Notebook\", quantity=15, unit_price=2.5"
+        ]
     );
 }
 

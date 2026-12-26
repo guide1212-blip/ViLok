@@ -2,7 +2,33 @@ use super::*;
 use crate::decimal::{Decimal, DecimalError, MAX_SCALE};
 use crate::list::{ElementKind, ListLimits};
 
-type Names<'a> = HashMap<&'a str, Kind>;
+#[derive(Clone, Default)]
+struct Names<'a> {
+    kinds: HashMap<&'a str, Kind>,
+    record_fields: HashMap<&'a str, HashMap<&'a str, Kind>>,
+}
+
+impl<'a> Names<'a> {
+    fn new() -> Self {
+        Self::default()
+    }
+
+    fn get(&self, name: &str) -> Option<&Kind> {
+        self.kinds.get(name)
+    }
+
+    fn insert(&mut self, name: &'a str, kind: Kind) -> Option<Kind> {
+        self.kinds.insert(name, kind)
+    }
+
+    fn contains_key(&self, name: &str) -> bool {
+        self.kinds.contains_key(name)
+    }
+
+    fn record_field(&self, record: &str, field: &str) -> Option<Kind> {
+        self.record_fields.get(record)?.get(field).copied()
+    }
+}
 
 const SMART_QUOTES: [char; 2] = ['“', '”'];
 const QUOTE_HELP: &str =
@@ -259,6 +285,9 @@ fn list_kind(name: &str, names: &Names) -> Result<ElementKind, String> {
         Some(Kind::Text | Kind::Number) => Err(format!(
             "'{name}' is not a list. Set it with 'list of' first."
         )),
+        Some(Kind::Record) => Err(format!(
+            "'{name}' is a record, not a list. Set it with 'list of' first."
+        )),
         None => Err(format!(
             "'{name}' might have no value here. Set it to 'list of' values first."
         )),
@@ -269,7 +298,7 @@ fn source_element_kind(kind: Kind) -> Option<ElementKind> {
     match kind {
         Kind::Text => Some(ElementKind::Text),
         Kind::Number => Some(ElementKind::Decimal),
-        Kind::List(_) => None,
+        Kind::List(_) | Kind::Record => None,
     }
 }
 
@@ -290,6 +319,15 @@ fn list_kind_mismatch(expected: ElementKind, found: ElementKind) -> String {
         describe(expected),
         describe(found)
     )
+}
+
+fn kind_name(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Text => "text",
+        Kind::Number => "numbers",
+        Kind::List(_) => "lists",
+        Kind::Record => "records",
+    }
 }
 
 fn parse_sign(word: &str) -> Result<Option<Sign>, String> {
@@ -357,6 +395,16 @@ fn parse_part<'a>(
             Expression::ListItem(name, index),
             source_kind_for_element(kind),
         ))
+    } else if let Some([field, "of", record]) = parts.get(*pos..=*pos + 2)
+        && matches!(names.get(record), Some(Kind::Record))
+    {
+        let Some(kind) = names.record_field(record, field) else {
+            return Err(format!(
+                "This record does not have a field named '{field}'. Check the field names in its record."
+            ));
+        };
+        *pos += 3;
+        Ok((Expression::RecordField(record, field), kind))
     } else if token == "note" {
         Err("Write 'note' at the start of a note.".into())
     } else {
@@ -625,6 +673,11 @@ fn parse_comparison<'a>(tokens: &[&'a str], names: &Names) -> Result<Comparison<
             "Compare two numbers or two pieces of text. Lists cannot be compared yet.".into(),
         );
     }
+    if matches!(left_kind, Kind::Record) {
+        return Err(
+            "Compare two numbers or two pieces of text. Records cannot be compared yet.".into(),
+        );
+    }
     if matches!(
         op,
         ComparisonOp::MoreThan
@@ -714,7 +767,7 @@ fn is_unquoted_phrase(parts: &[&str], names: &Names) -> bool {
     parts.len() > 1
         && !matches!(parts.first().copied(), Some("list" | "length" | "item"))
         && parts.iter().all(|word| {
-            !names.contains_key(*word) && word.bytes().all(|byte| byte.is_ascii_alphabetic())
+            !names.contains_key(word) && word.bytes().all(|byte| byte.is_ascii_alphabetic())
         })
 }
 
@@ -837,6 +890,83 @@ impl<'a> Parser<'a> {
         ))
     }
 
+    fn record_body(
+        &mut self,
+        names: &Names<'a>,
+        opener: usize,
+    ) -> Result<Vec<RecordEntry<'a>>, String> {
+        let mut entries = Vec::new();
+        let mut field_kinds = HashMap::new();
+        loop {
+            if let Some(line) = self
+                .lines
+                .peek()
+                .and_then(|(line, tokens)| (tokens == &["end", "record"]).then_some(*line))
+            {
+                self.lines.next();
+                if entries.is_empty() {
+                    self.line = line;
+                    return Err("Add at least one field to this record.".into());
+                }
+                return Ok(entries);
+            }
+            if let Some(line) = self
+                .lines
+                .peek()
+                .and_then(|(line, tokens)| (tokens.first() == Some(&"end")).then_some(*line))
+            {
+                self.line = line;
+                return Err("Close this record with 'end record' on its own line.".into());
+            }
+            if self.lines.peek().is_none() {
+                break;
+            }
+            let (line, tokens) = self.lines.next().unwrap();
+            self.line = line;
+            let Some((field_token, value_tokens)) = tokens.split_first() else {
+                return Err("Write a field like 'name: \"Maya\"'.".into());
+            };
+            let Some(field) = field_token.strip_suffix(':') else {
+                return Err("Write a field like 'name: \"Maya\"'.".into());
+            };
+            if !is_valid_name(field) {
+                return Err(
+                    "Use a lowercase field name like 'unit_price' before the colon.".into(),
+                );
+            }
+            if field.len() > RecordLimits::default().max_field_name_bytes {
+                return Err(format!(
+                    "A record field name can use at most {} letters.",
+                    RecordLimits::default().max_field_name_bytes
+                ));
+            }
+            if value_tokens.is_empty() {
+                return Err(format!("Add a value after '{field}:'."));
+            }
+            if field_kinds.contains_key(field) {
+                return Err(format!("The field '{field}' appears more than once."));
+            }
+            let (expression, kind) = expression(value_tokens, names)?;
+            if !matches!(kind, Kind::Text | Kind::Number) {
+                return Err("Record fields can hold text or numbers for now.".into());
+            }
+            field_kinds.insert(field, kind);
+            entries.push(RecordEntry {
+                name: field,
+                expression,
+                kind,
+            });
+            if entries.len() > RecordLimits::default().max_fields {
+                return Err(format!(
+                    "A record can hold at most {} fields.",
+                    RecordLimits::default().max_fields
+                ));
+            }
+        }
+        self.line = opener;
+        Err("Close this 'record' with 'end record' on its own line.".into())
+    }
+
     fn block(&mut self, names: &mut Names<'a>, depth: usize) -> Result<Program<'a>, String> {
         if depth > 32 {
             return Err("Too many blocks inside each other. Use at most 32 levels.".into());
@@ -849,6 +979,37 @@ impl<'a> Parser<'a> {
             let (line, tokens) = self.lines.next().unwrap();
             self.line = line;
             let action = match tokens.as_slice() {
+                ["set", name, "to", "record"] if !names.contains_key("record") => {
+                    let entries = self.record_body(names, line)?;
+                    let fields = entries
+                        .iter()
+                        .map(|entry| (entry.name, entry.kind))
+                        .collect();
+                    define(names, name, Kind::Record)?;
+                    names.record_fields.insert(name, fields);
+                    Action::RecordCreate(name, entries)
+                }
+                ["set", field, "of", record, "to", parts @ ..] if !parts.is_empty() => {
+                    let Some(Kind::Record) = names.get(record) else {
+                        return Err(format!(
+                            "'{record}' is not a record. Set it with a 'record' block first."
+                        ));
+                    };
+                    let Some(expected) = names.record_field(record, field) else {
+                        return Err(format!(
+                            "This record does not have a field named '{field}'. Check the field names in its record."
+                        ));
+                    };
+                    let (value, found) = expression(parts, names)?;
+                    if expected != found {
+                        return Err(format!(
+                            "This field holds {}, so it cannot be changed to {}.",
+                            kind_name(expected),
+                            kind_name(found)
+                        ));
+                    }
+                    Action::RecordSet(record, field, value)
+                }
                 ["set", name, "to", parts @ ..] => {
                     if parts.is_empty() {
                         return Err("Add a value after 'to', like 'set price to 20'.".into());
@@ -874,6 +1035,12 @@ impl<'a> Parser<'a> {
                         return Err(
                             "Make a new list with 'list of'. A list name cannot be copied yet."
                                 .into(),
+                        );
+                    }
+                    if kind == Kind::Record {
+                        return Err(
+                                "Create a new record with a 'record' block. Record names cannot be copied yet."
+                                    .into(),
                         );
                     }
                     define(names, name, kind)?;
@@ -992,9 +1159,24 @@ impl<'a> Parser<'a> {
                     };
                     self.close(line, "if")?;
                     // Only names set on both paths are safe after the choice.
-                    for (name, kind) in yes_names {
+                    for (&name, &kind) in &yes_names.kinds {
                         if no_names.get(name) == Some(&kind) {
                             names.insert(name, kind);
+                            if kind == Kind::Record
+                                && let (Some(yes_fields), Some(no_fields)) = (
+                                    yes_names.record_fields.get(name),
+                                    no_names.record_fields.get(name),
+                                )
+                            {
+                                let common = yes_fields
+                                    .iter()
+                                    .filter_map(|(&field, &field_kind)| {
+                                        (no_fields.get(field) == Some(&field_kind))
+                                            .then_some((field, field_kind))
+                                    })
+                                    .collect();
+                                names.record_fields.insert(name, common);
+                            }
                         }
                     }
                     Action::If(cond, yes, no)
