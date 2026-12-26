@@ -2,7 +2,7 @@ mod parser;
 
 use crate::budget::{self, AnswerError, AnswerReader, Budgets, LimitedWriter};
 use crate::decimal::{Decimal, DecimalError};
-use crate::list::{ElementKind, List, ListElement, ListLimits, RunBudget};
+use crate::list::{ElementKind, IterationError, List, ListElement, ListLimits, RunBudget};
 use crate::record::{FieldSpec, Record, RecordLimits, RecordRunBudget, RecordSchema, RecordValue};
 
 use std::cell::RefCell;
@@ -123,6 +123,7 @@ enum Action<'a> {
     ListReplace(&'a str, Term<'a>, Expression<'a>),
     If(Condition<'a>, Program<'a>, Program<'a>),
     Repeat(Term<'a>, Program<'a>),
+    ForEach(&'a str, &'a str, Program<'a>),
 }
 
 struct RecordEntry<'a> {
@@ -600,6 +601,25 @@ impl<'a> Run<'a, '_> {
                             self.count(*line)?;
                         }
                         self.block(body)?;
+                    }
+                }
+                Action::ForEach(name, list_name, body) => {
+                    let Some(Value::List(list)) = self.values.get(list_name) else {
+                        unreachable!("check requires a list here")
+                    };
+                    let list = Rc::clone(list);
+                    let result = list.borrow().try_for_each(|item| {
+                        self.values
+                            .insert(name, value_from_list_element(item.clone()));
+                        self.block(body)
+                    });
+                    self.values.remove(name);
+                    match result {
+                        Ok(()) => {}
+                        Err(IterationError::Budget(error)) => {
+                            return Err(fail(&error.to_string()));
+                        }
+                        Err(IterationError::Visit(error)) => return Err(error),
                     }
                 }
             }

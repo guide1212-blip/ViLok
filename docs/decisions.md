@@ -127,6 +127,7 @@ show moved
 ## Open questions
 
 - The full list of commands in version 1. A draft exists and is waiting for Sajid's approval: https://claude.ai/artifact/8jsLoR9ZGT3yhFmfWFFcMq
+- Whether to approve the draft list-loop syntax, scope and mutation rules in [bounded-lists.md](design/bounded-lists.md#draft-for-each-source-proposal). The implementation remains a proposal until Sajid decides.
 - The remaining permission details include saved grants, deletion recovery, websites and secrets.
 - How a program describes a window and its buttons. A draft exists and is waiting for Sajid's approval.
 - The remaining list iteration and empty-list choices, question 11 and questions 13–15 in [decisions needed](design/decisions-needed.md) are unresolved.

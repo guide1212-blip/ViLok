@@ -72,6 +72,14 @@ The initial syntax is recorded in [decisions.md](../decisions.md#bounded-list-so
 
 Still open: typed empty-list construction, `for each` wording and scope, and whether a future loop may mutate the list it reads. The experimental module supports more operations than the source language currently exposes.
 
+A draft interpreter implementation proposes `for each score in scores` as the
+block opener and `end for` as its closer. The item name is new and local to
+the loop body, and the source list cannot be reassigned or changed while it is
+being read. See the
+[bounded-lists proposal](bounded-lists.md#draft-for-each-source-proposal) for
+the full candidate rules and the snapshot-iteration alternative. None of these
+choices is approved yet.
+
 ### 11. Handling a failure
 
 - **Recommended:** `try` ... `otherwise` ... `end try`, with `otherwise` required. Example in [error handling](error-handling.md).
