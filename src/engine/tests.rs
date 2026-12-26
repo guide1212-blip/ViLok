@@ -21,7 +21,7 @@ fn rejects(source: &str, message: &str) {
 fn misplaced_otherwise_keeps_line_number_across_blank_crlf_lines() {
     rejects(
         "show \"before\"\r\n\r\nask for text as name\r\notherwise\r\n",
-        "Line 4: Check the matching 'if' or 'repeat'",
+        "Line 4: Check the matching 'if', 'repeat' or 'for each'",
     );
 }
 
@@ -251,7 +251,7 @@ fn names_the_right_word_for_common_slips() {
     );
     rejects(
         "if 1 is 1\nshow 1\nend",
-        "Line 3: Write 'end if' or 'end repeat'.",
+        "Line 3: Write 'end if', 'end repeat' or 'end for'.",
     );
     rejects(
         "repeat 2 times\nendrepeat",
@@ -863,6 +863,102 @@ show compact";
     assert_eq!(
         run(source, ""),
         "3\napple\nbanana\npear, mango, orange\n3\n91.5\n95, 91.5, 75\n1, 2, 3\n"
+    );
+}
+
+#[test]
+fn for_each_reads_list_items_in_order_and_keeps_the_item_name_local() {
+    let source = "set scores to list of 2.5, 3, 4.5\n\
+set total to 0\n\
+set copied_scores to list of 0\n\
+remove item 1 from copied_scores\n\
+for each score in scores\n\
+set total to total + score\n\
+add score to copied_scores\n\
+end for\n\
+show total\n\
+show copied_scores\n\
+set fruits to list of \"pear\", \"plum\"\n\
+for each fruit in fruits\n\
+show fruit\n\
+end for\n\
+set fruits to list of \"pear\"\n\
+remove item 1 from fruits\n\
+for each fruit in fruits\n\
+show fruit\n\
+end for\n\
+show \"finished\"";
+    assert_eq!(run(source, ""), "10\n2.5, 3, 4.5\npear\nplum\nfinished\n");
+    rejects(
+        "set fruits to list of \"pear\"\nfor each fruit in fruits\nend for\nshow fruit",
+        "Line 4",
+    );
+    rejects(
+        "set fruits to list of \"pear\"\nfor each fruit in fruits\nend repeat",
+        "Close this 'for' with 'end for'",
+    );
+    rejects(
+        "for each fruit in missing\nend for",
+        "might have no value here",
+    );
+}
+
+#[test]
+fn for_each_propagates_body_failures_and_uses_the_shared_iteration_budget() {
+    let program = check(
+        "set scores to list of 1, 2\n\
+for each score in scores\n\
+show 10 / (score - 1)\n\
+end for",
+    )
+    .unwrap();
+    let error = program.run(&mut &b""[..], &mut Vec::new()).unwrap_err();
+    assert!(error.contains("Line 3: You cannot divide by zero"));
+    assert!(error.contains("Steps completed: 1."));
+
+    let values = (0..1_000)
+        .map(|number| number.to_string())
+        .collect::<Vec<_>>()
+        .join(", ");
+    let source = format!(
+        "set numbers to list of {values}\n\
+for each first in numbers\n\
+for each second in numbers\n\
+end for\n\
+end for"
+    );
+    let error = check(&source)
+        .unwrap()
+        .run(&mut &b""[..], &mut Vec::new())
+        .unwrap_err();
+    assert!(error.contains("limit of 1000000 list steps"));
+}
+
+#[test]
+fn for_each_rejects_reused_item_names_and_changes_to_the_active_list() {
+    rejects(
+        "set fruits to list of \"pear\"\nset fruit to \"old\"\nfor each fruit in fruits\nend for",
+        "Choose a new name",
+    );
+    rejects(
+        "set fruits to list of \"pear\"\nfor each fruit in fruits\nadd \"plum\" to fruits\nend for",
+        "Do not change 'fruits'",
+    );
+    rejects(
+        "set fruits to list of \"pear\"\nfor each fruit in fruits\nremove item 1 from fruits\nend for",
+        "Do not change 'fruits'",
+    );
+    rejects(
+        "set fruits to list of \"pear\"\nfor each fruit in fruits\nreplace item 1 of fruits with \"plum\"\nend for",
+        "Do not change 'fruits'",
+    );
+    rejects(
+        "set fruits to list of \"pear\"\nfor each fruit in fruits\nset fruits to list of \"plum\"\nend for",
+        "Do not replace 'fruits'",
+    );
+    rejects(
+        "set fruits to list of \"pear\"\nset other to list of \"plum\"\nfor each fruit in fruits\nfor each plum in other\nadd \"apple\" to fruits\nend for\nend for",
+        "Do not change 'fruits'",
     );
 }
 

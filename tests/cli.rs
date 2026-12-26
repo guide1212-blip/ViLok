@@ -18,6 +18,36 @@ fn check_and_run_price() {
 }
 
 #[test]
+fn run_executes_list_iteration_through_the_cli() {
+    let path = std::env::temp_dir().join(format!(
+        "vilok-for-each-{}-{}.vilok",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::write(
+        &path,
+        "set scores to list of 2, 3\n\
+set total to 0\n\
+for each score in scores\n\
+set total to total + score\n\
+end for\n\
+show total",
+    )
+    .unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_vilok"))
+        .arg("run")
+        .arg(&path)
+        .output()
+        .unwrap();
+    std::fs::remove_file(path).unwrap();
+    assert!(output.status.success());
+    assert_eq!(output.stdout, b"5\n");
+}
+
+#[test]
 fn bad_arguments_and_missing_files_fail() {
     for args in [
         vec![],

@@ -157,7 +157,7 @@ fn otherwise_errors_point_to_the_unexpected_word_and_show_a_valid_context() {
     check_error(
         b"otherwise\n",
         1,
-        "Check the matching 'if' or 'repeat' above this line. Use 'otherwise' inside an 'if', like 'if age is 18'.",
+        "Check the matching 'if', 'repeat' or 'for each' above this line. Use 'otherwise' inside an 'if', like 'if age is 18'.",
     );
     check_error(
         b"if 1 is 1\nshow \"yes\"\notherwise\nshow \"no\"\notherwise\nend if\n",

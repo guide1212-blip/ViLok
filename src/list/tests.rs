@@ -413,6 +413,25 @@ fn interrupted_for_each_stops_and_keeps_the_list() {
 }
 
 #[test]
+fn try_for_each_preserves_visitor_errors_and_stops_visiting() {
+    let mut list: List<i64> = List::empty();
+    for number in [1, 2, 3] {
+        list.add(number).unwrap();
+    }
+    let mut seen = Vec::new();
+    let error = list
+        .try_for_each(|item| {
+            seen.push(*item);
+            if *item == 2 { Err("stop") } else { Ok(()) }
+        })
+        .unwrap_err();
+
+    assert_eq!(error, IterationError::Visit("stop"));
+    assert_eq!(seen, [1, 2]);
+    assert_eq!(list.budget().steps(), 2);
+}
+
+#[test]
 fn step_budget_stops_long_enough_loops() {
     let budget = RunBudget::with_limits(RunLimits {
         max_live_elements: 100,

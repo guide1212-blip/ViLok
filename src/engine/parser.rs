@@ -35,11 +35,11 @@ const QUOTE_HELP: &str =
     "Use straight double quotes, like \"Hello\". Replace the curly quotes around the text.";
 const BRACKET_HELP: &str = "Add brackets to show which part comes first, like a + (b - c).";
 const DIAGNOSTIC_NAME_LIMIT: usize = 32;
-const COMMANDS: [&str; 9] = [
-    "set", "show", "ask", "if", "repeat", "add", "remove", "replace", "note",
+const COMMANDS: [&str; 10] = [
+    "set", "show", "ask", "if", "repeat", "for", "add", "remove", "replace", "note",
 ];
 const START_WORDS: &str =
-    "Start with 'set', 'show', 'ask', 'if', 'repeat', 'add', 'remove', 'replace' or 'note'.";
+    "Start with 'set', 'show', 'ask', 'if', 'repeat', 'for', 'add', 'remove', 'replace' or 'note'.";
 const RESERVED: &[&str] = &[
     "set",
     "to",
@@ -865,6 +865,7 @@ fn is_note_line(trimmed: &str) -> bool {
 struct Parser<'a> {
     lines: std::iter::Peekable<std::vec::IntoIter<(usize, Vec<&'a str>)>>,
     line: usize,
+    iterating_lists: Vec<&'a str>,
 }
 
 impl<'a> Parser<'a> {
@@ -967,6 +968,16 @@ impl<'a> Parser<'a> {
         Err("Close this 'record' with 'end record' on its own line.".into())
     }
 
+    fn reject_iteration_mutation(&self, name: &str) -> Result<(), String> {
+        if self.iterating_lists.contains(&name) {
+            Err(format!(
+                "Do not change '{name}' while looping through it. Use a different list inside this loop."
+            ))
+        } else {
+            Ok(())
+        }
+    }
+
     fn block(&mut self, names: &mut Names<'a>, depth: usize) -> Result<Program<'a>, String> {
         if depth > 32 {
             return Err("Too many blocks inside each other. Use at most 32 levels.".into());
@@ -1037,6 +1048,11 @@ impl<'a> Parser<'a> {
                                 .into(),
                         );
                     }
+                    if matches!(kind, Kind::List(_)) && self.iterating_lists.contains(name) {
+                        return Err(format!(
+                            "Do not replace '{name}' while looping through it. Use a different list inside this loop."
+                        ));
+                    }
                     if kind == Kind::Record {
                         return Err(
                                 "Create a new record with a 'record' block. Record names cannot be copied yet."
@@ -1082,6 +1098,7 @@ impl<'a> Parser<'a> {
                         return Err("Write 'add \"orange\" to fruits'.".into());
                     }
                     let name = parts[to + 1];
+                    self.reject_iteration_mutation(name)?;
                     let expected = list_kind(name, names)?;
                     let (item, item_kind) = expression(&parts[..to], names)?;
                     let Some(found) = source_element_kind(item_kind) else {
@@ -1093,6 +1110,7 @@ impl<'a> Parser<'a> {
                     Action::ListAdd(name, item)
                 }
                 ["remove", "item", index, "from", name] => {
+                    self.reject_iteration_mutation(name)?;
                     list_kind(name, names)?;
                     let (index, kind) = term(index, names)?;
                     if kind != Kind::Number {
@@ -1103,6 +1121,7 @@ impl<'a> Parser<'a> {
                     Action::ListRemove(name, index)
                 }
                 ["replace", "item", index, "of", name, "with", parts @ ..] if !parts.is_empty() => {
+                    self.reject_iteration_mutation(name)?;
                     let expected = list_kind(name, names)?;
                     let (index, index_kind) = term(index, names)?;
                     if index_kind != Kind::Number {
@@ -1196,6 +1215,36 @@ impl<'a> Parser<'a> {
                     self.close(line, "repeat")?;
                     Action::Repeat(times, body)
                 }
+                ["for", "each", item_name, "in", list_name] => {
+                    if names.contains_key(item_name) {
+                        return Err(format!(
+                            "Choose a new name for this loop item; '{item_name}' is already in use."
+                        ));
+                    }
+                    let element_kind = list_kind(list_name, names)?;
+                    let item_kind = match element_kind {
+                        ElementKind::Text => Kind::Text,
+                        ElementKind::Number | ElementKind::Decimal => Kind::Number,
+                    };
+                    let mut loop_names = names.clone();
+                    define(&mut loop_names, item_name, item_kind)?;
+                    self.iterating_lists.push(list_name);
+                    let body_result = self.block(&mut loop_names, depth + 1);
+                    self.iterating_lists.pop();
+                    let body = body_result?;
+                    self.close(line, "for")?;
+                    Action::ForEach(item_name, list_name, body)
+                }
+                ["for", "each", ..] => {
+                    return Err(
+                        "Write 'for each fruit in fruits', then close it with 'end for'.".into(),
+                    );
+                }
+                ["for", ..] => {
+                    return Err(
+                        "Write 'for each fruit in fruits', then close it with 'end for'.".into(),
+                    );
+                }
                 ["set", rest @ ..] => {
                     let to = rest.iter().position(|w| *w == "to").unwrap_or(0);
                     return Err(spaced_name(&rest[..to]).unwrap_or_else(|| {
@@ -1225,15 +1274,19 @@ impl<'a> Parser<'a> {
                     return Err("Try 'ask for text as name' or 'ask for a number as age'.".into());
                 }
                 ["repeat", ..] => return Err("Try 'repeat 3 times'.".into()),
-                ["end"] => return Err("Write 'end if' or 'end repeat'.".into()),
+                ["end"] => {
+                    return Err("Write 'end if', 'end repeat' or 'end for'.".into());
+                }
                 ["otherwise", ..] => {
                     return Err(
-                        "Check the matching 'if' or 'repeat' above this line. Use 'otherwise' inside an 'if', like 'if age is 18'."
+                        "Check the matching 'if', 'repeat' or 'for each' above this line. Use 'otherwise' inside an 'if', like 'if age is 18'."
                             .into(),
                     );
                 }
                 ["end", ..] => {
-                    return Err("Check the matching 'if' or 'repeat' above this line.".into());
+                    return Err(
+                        "Check the matching 'if', 'repeat' or 'for each' above this line.".into(),
+                    );
                 }
                 _ => {
                     let message = near_miss(&tokens);
@@ -1263,6 +1316,7 @@ pub fn check(source: &str) -> Result<Program<'_>, String> {
     let mut parser = Parser {
         lines: lines.into_iter().peekable(),
         line: 1,
+        iterating_lists: Vec::new(),
     };
     parser
         .block(&mut Names::new(), 0)

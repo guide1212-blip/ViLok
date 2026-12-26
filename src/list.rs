@@ -141,6 +141,15 @@ pub enum ListError {
     OutOfMemory,
 }
 
+/// A list-iteration failure from either the shared step budget or the visitor.
+#[derive(Debug, PartialEq, Eq)]
+pub enum IterationError<E> {
+    /// The run has reached its list-iteration limit.
+    Budget(ListError),
+    /// The visitor stopped the iteration with its own error.
+    Visit(E),
+}
+
 impl fmt::Display for ListError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -781,13 +790,24 @@ impl<T: ListItem> List<T> {
     /// to the end or was cut short by the step budget.
     pub fn for_each(
         &self,
-        mut visit: impl FnMut(&T) -> Result<(), ListError>,
+        visit: impl FnMut(&T) -> Result<(), ListError>,
     ) -> Result<(), ListError> {
+        self.try_for_each(visit).map_err(|error| match error {
+            IterationError::Budget(error) | IterationError::Visit(error) => error,
+        })
+    }
+
+    /// Visits each item with a fallible visitor and distinguishes visitor
+    /// failures from the shared iteration budget.
+    pub fn try_for_each<E>(
+        &self,
+        mut visit: impl FnMut(&T) -> Result<(), E>,
+    ) -> Result<(), IterationError<E>> {
         for item in &self.elements {
             // Charged before the visit, and never held across it, so a visit
             // that changes another list cannot hit a borrow panic.
-            self.budget.charge_step()?;
-            visit(item)?;
+            self.budget.charge_step().map_err(IterationError::Budget)?;
+            visit(item).map_err(IterationError::Visit)?;
         }
         Ok(())
     }
