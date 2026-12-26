@@ -58,6 +58,7 @@ fn every_example_checks_without_prompting() {
         "practice.vilok",
         "discount.vilok",
         "decimal.vilok",
+        "list-basics.vilok",
     ] {
         let output = check(name);
         assert_success(&output);
@@ -106,6 +107,16 @@ fn decimal_example_runs() {
     assert_eq!(
         stdout.lines().collect::<Vec<_>>(),
         vec!["Total: 59.97", "Average: 19.99"]
+    );
+}
+
+#[test]
+fn list_example_runs() {
+    let lists = run("list-basics.vilok", b"");
+    assert_success(&lists);
+    assert_eq!(
+        text(&lists.stdout).lines().collect::<Vec<_>>(),
+        vec!["Items: 3", "First: milk", "milk, wholegrain bread, apples"]
     );
 }
 

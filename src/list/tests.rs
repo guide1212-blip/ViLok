@@ -787,3 +787,50 @@ fn element_limits_are_checked_before_any_mutation() {
     assert_eq!(budget.live_elements(), 1);
     assert_eq!(budget.live_text_bytes(), 4);
 }
+
+#[test]
+fn indexed_updates_keep_order_and_failed_replacements_are_atomic() {
+    let budget = RunBudget::with_limits(RunLimits {
+        max_live_elements: 4,
+        max_live_text_bytes: 8,
+        max_iterations: 10,
+    });
+    let mut list: List<ListElement> = List::new(ListLimits::new(4, 8), &budget);
+    list.add(ListElement::text("a").unwrap()).unwrap();
+    list.add(ListElement::text("bb").unwrap()).unwrap();
+    list.insert(1, ListElement::text("c").unwrap()).unwrap();
+    assert_eq!(list.to_string(), "a, c, bb");
+
+    list.replace_at(1, ListElement::text("two").unwrap())
+        .unwrap();
+    assert_eq!(list.to_string(), "a, two, bb");
+    assert_eq!(list.text_bytes(), 6);
+    assert_eq!(budget.live_elements(), 3);
+    assert_eq!(budget.live_text_bytes(), 6);
+
+    assert_eq!(
+        list.replace_at(1, ListElement::text("123456").unwrap())
+            .unwrap_err(),
+        ListError::ListTextTooLong { limit: 8 }
+    );
+    assert_eq!(
+        list.replace_at(1, ListElement::number(5)).unwrap_err(),
+        ListError::MixedKinds {
+            expected: ElementKind::Text,
+            found: ElementKind::Number,
+        }
+    );
+    assert_eq!(
+        list.remove_at(3).unwrap_err(),
+        ListError::IndexOutOfRange { index: 3, len: 3 }
+    );
+    assert_eq!(list.to_string(), "a, two, bb");
+    assert_eq!(list.text_bytes(), 6);
+    assert_eq!(budget.live_elements(), 3);
+    assert_eq!(budget.live_text_bytes(), 6);
+
+    list.remove_at(1).unwrap();
+    assert_eq!(list.to_string(), "a, bb");
+    assert_eq!(budget.live_elements(), 2);
+    assert_eq!(budget.live_text_bytes(), 3);
+}

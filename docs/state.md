@@ -18,7 +18,7 @@ Use the [ViLok board](https://github.com/users/sazid63/projects/2/views/1) and l
 - [specification.md](specification.md) describes exactly what the 0.3 rules do. Proposals for the rest of the language are in [design/](design/README.md).
 - Scripts cannot access files, websites, secrets or the shell. Only the runner reads the program selected by the user.
 
-- The merged host budget layer bounds source, one answer, all answers and output. A host limit for joined text values stops `with` from growing one value without bound. The exact decimal foundation (`src/decimal.rs`) is now connected to source syntax for literals, arithmetic, division, number input and `round`. An isolated default-deny permission model remains a simulation; PR #41 adds an isolated [read-only capability proof](design/read-only-capability-proof.md) with reference-protocol tests and Linux-only native experiments. Real file commands remain disabled, and the public interpreter is not sandboxed for filesystem access. The experimental bounded list core (`src/list.rs`) with a shared run budget was merged in PR #40, next to the [bounded-lists RFC](design/bounded-lists.md). An experimental structured-failure core (`src/failure.rs`) with an 18-test suite sits on branch `work/structured-failure-core-v2`, next to the [structured-failure RFC](design/structured-failure.md); nothing here changes the parser, checker or runner yet. See the [threat model](design/threat-model.md) and [security testing notes](security-testing.md).
+- The merged host budget layer bounds source, one answer, all answers and output. A host limit for joined text values stops `with` from growing one value without bound. Exact decimals are connected to source syntax for literals, arithmetic, division, number input and `round`. The first bounded-list slice is now connected to the normal interpreter: comma-separated literals, length, one-based indexing, append, indexed removal and indexed replacement. The source path uses the existing shared list accounting; see the [bounded-lists RFC](design/bounded-lists.md). An isolated default-deny permission model remains a simulation; PR #41 adds an isolated [read-only capability proof](design/read-only-capability-proof.md) with reference-protocol tests and Linux-only native experiments. Real file commands remain disabled, and the public interpreter is not sandboxed for filesystem access. The experimental structured-failure core (`src/failure.rs`) and its RFC still do not change the parser or runner. See the [threat model](design/threat-model.md) and [security testing notes](security-testing.md).
 
 - The experimental bounded record foundation is under branch
   `work/bounded-record-foundation`, separate from OpenCode's structured
@@ -35,7 +35,7 @@ Use the [ViLok board](https://github.com/users/sazid63/projects/2/views/1) and l
 
 - The remaining version 1 wording, including site and secret permissions, file types and windows. The original [command draft](https://claude.ai/artifact/8jsLoR9ZGT3yhFmfWFFcMq) and four proposed programs are separate from this preview. The original draft files were stored in the Claude project under vilok-v1.
 - Whether the file type check should be `if kind of photo is "picture"`.
-- Language questions 10, 11 and 13 to 15 in [decisions-needed.md](design/decisions-needed.md). Questions 1 to 7 are built as 0.3. Questions 8, 9 and 12 are [decided for later](decisions.md#decimal-arithmetic).
+- List iteration and empty-list construction remain undecided, as do language questions 11 and 13 to 15 in [decisions-needed.md](design/decisions-needed.md). Questions 1 to 7 are built as 0.3. Questions 8, 9, 10's initial list slice and 12 are decided in [decisions.md](decisions.md).
 - Whether to bump the package version from 0.2.0 to 0.3 and publish a release.
 
 ## Work outside main
@@ -44,12 +44,21 @@ Check [open PRs](https://github.com/sazid63/ViLok/pulls) and the latest session 
 
 ## Next
 
-- Verify and review the decimal source-syntax slice on `work/decimal-source-slice`, then promote it only after maintainer approval.
+- Add `for each` after its variable-scope and list-mutation rules are approved; then expose bounded records through the normal interpreter.
 - Measure the [input budget test profile](design/input-limits.md) before choosing runner defaults. No fixed language-wide input size was adopted.
 - Before release, verify that the [license text](../LICENSE) and Cargo metadata are included in release packages. Follow the [release checklist](release-checklist.md).
 - Try the quiz and shopping program with first-time users. Check whether they can change the question and fix a mistake using the error message.
-- Lists are still a proposal. The bounded list core and [RFC](design/bounded-lists.md) are ready for review on `work/bounded-lists-core`; settle its open decisions with Sajid before any parser or engine wiring. Build and test the [five file permissions](design/permission-language.md) from question 12 before enabling file commands. Internet access also needs separate checks. Simple windows are still planned.
+- Add `for each` after its scope and mutation rules are approved. Build and test the [five file permissions](design/permission-language.md) from question 12 before enabling file commands. Internet access also needs separate checks. Simple windows are still planned.
 
 ## Current limits
 
-The number range, lowercase name rules, depth of 32 blocks and 32 brackets, and one million steps are temporary implementation limits. There are no lists, reusable functions, file commands or windows yet.
+The number range, lowercase name rules, list caps, depth of 32 blocks and 32 brackets, and one million steps are current implementation limits. There are no list loops, reusable functions, file commands or windows yet.
+
+## Language feature status
+
+| Feature | Syntax | Normal interpreter | Native/WASM | PR |
+| --- | --- | --- | --- | --- |
+| Bounded lists: literal, length, read, append, remove, replace | `list of`, `length of`, `item N of`, `add`, `remove item N`, `replace item N` | Implemented | Shared Rust engine; native and WASM | [guide1212-blip/ViLok#2](https://github.com/guide1212-blip/ViLok/pull/2) |
+| Bounded records | None approved | Internal Rust foundation only | Not exposed | #44 |
+| Bounded tasks and returns | None approved | Internal Rust foundation only | Not exposed | #42 |
+| Structured failures | None approved | Internal Rust foundation only | Not exposed | #43 |

@@ -841,3 +841,96 @@ fn exact_decimal_arithmetic_and_rounding_run_in_source() {
     rejects("set price2 to 1", "not digits");
     rejects("set price to 2.", "digits on both sides");
 }
+
+#[test]
+fn list_literals_length_indexing_and_updates_run_in_source() {
+    let source = "set fruits to list of \"apple\", \"banana\", \"mango\"\n\
+show length of fruits\n\
+show item 1 of fruits\n\
+set place to 2\n\
+show item place of fruits\n\
+add \"orange\" to fruits\n\
+remove item place from fruits\n\
+replace item 1 of fruits with \"pear\"\n\
+show fruits\n\
+show length of fruits\n\
+set scores to list of 80, 91.5, 75\n\
+show item 2 of scores\n\
+replace item 1 of scores with 95\n\
+show scores\n\
+set compact to list of 1,2,3\n\
+show compact";
+    assert_eq!(
+        run(source, ""),
+        "3\napple\nbanana\npear, mango, orange\n3\n91.5\n95, 91.5, 75\n1, 2, 3\n"
+    );
+}
+
+#[test]
+fn list_syntax_words_remain_available_as_variable_names() {
+    let source = "set item to 1\n\
+set list to 2\n\
+set length to 3\n\
+set of to 4\n\
+show item + list + length + of\n\
+set fruits to list of \"apple\"\n\
+show length of fruits\n\
+show item 1 of fruits";
+    assert_eq!(run(source, ""), "10\n1\napple\n");
+}
+
+#[test]
+fn list_checking_rejects_mixed_nested_and_aliased_values() {
+    rejects(
+        "set mixed to list of \"apple\", 2",
+        "This list holds text only, so it cannot also hold numbers",
+    );
+    rejects(
+        "set fruits to list of \"apple\"\nset nested to list of fruits",
+        "Lists cannot contain other lists",
+    );
+    rejects(
+        "set fruits to list of \"apple\"\nset copied to fruits",
+        "A list name cannot be copied yet",
+    );
+    rejects(
+        "set fruits to list of \"apple\"\nadd 2 to fruits",
+        "This list holds text only, so it cannot also hold numbers",
+    );
+    rejects(
+        "set scores to list of 1, 2\nreplace item 1 of scores with \"one\"",
+        "This list holds numbers only, so it cannot also hold text",
+    );
+    rejects(
+        "set empty to list of",
+        "Add at least one item after 'list of'",
+    );
+}
+
+#[test]
+fn list_indices_are_one_based_and_out_of_range_is_a_runtime_error() {
+    let out_of_range = check("set fruits to list of \"apple\"\nshow item 2 of fruits").unwrap();
+    let error = out_of_range
+        .run(&mut &b""[..], &mut Vec::new())
+        .unwrap_err();
+    assert!(error.contains("Line 2: Item number 2 does not exist"));
+    assert!(error.contains("Item numbers start at 1."));
+    assert!(error.contains("Steps completed: 1."));
+
+    let zero = check("set fruits to list of \"apple\"\nremove item 0 from fruits").unwrap();
+    let error = zero.run(&mut &b""[..], &mut Vec::new()).unwrap_err();
+    assert!(error.contains("Item numbers start at 1."));
+
+    let invalid_replacement =
+        check("set scores to list of 1\nreplace item 2 of scores with 1 / 0").unwrap();
+    let error = invalid_replacement
+        .run(&mut &b""[..], &mut Vec::new())
+        .unwrap_err();
+    assert!(error.contains("Item number 2 does not exist"));
+    assert!(!error.contains("divide by zero"));
+
+    rejects(
+        "set fruits to list of \"apple\"\nif fruits is fruits\nend if",
+        "Lists cannot be compared yet",
+    );
+}

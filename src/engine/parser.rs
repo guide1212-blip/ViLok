@@ -1,5 +1,6 @@
 use super::*;
 use crate::decimal::{Decimal, DecimalError, MAX_SCALE};
+use crate::list::{ElementKind, ListLimits};
 
 type Names<'a> = HashMap<&'a str, Kind>;
 
@@ -8,8 +9,11 @@ const QUOTE_HELP: &str =
     "Use straight double quotes, like \"Hello\". Replace the curly quotes around the text.";
 const BRACKET_HELP: &str = "Add brackets to show which part comes first, like a + (b - c).";
 const DIAGNOSTIC_NAME_LIMIT: usize = 32;
-const COMMANDS: [&str; 6] = ["set", "show", "ask", "if", "repeat", "note"];
-const START_WORDS: &str = "Start with 'set', 'show', 'ask', 'if', 'repeat' or 'note'.";
+const COMMANDS: [&str; 9] = [
+    "set", "show", "ask", "if", "repeat", "add", "remove", "replace", "note",
+];
+const START_WORDS: &str =
+    "Start with 'set', 'show', 'ask', 'if', 'repeat', 'add', 'remove', 'replace' or 'note'.";
 const RESERVED: &[&str] = &[
     "set",
     "to",
@@ -38,6 +42,9 @@ const RESERVED: &[&str] = &[
     "note",
     "round",
     "places",
+    "add",
+    "remove",
+    "replace",
 ];
 
 fn is_valid_name(name: &str) -> bool {
@@ -121,6 +128,31 @@ fn name_error(word: &str) -> String {
     "Use lowercase letters, with '_' only between them, like 'my_name'.".into()
 }
 
+fn comma_is_grouping(text: &str, index: usize) -> bool {
+    let left_start = text[..index]
+        .rfind(|character: char| {
+            character == ',' || character.is_whitespace() || character == '(' || character == ')'
+        })
+        .map_or(0, |position| position + 1);
+    let right_end = text[index + 1..]
+        .find(|character: char| {
+            character == ',' || character.is_whitespace() || character == '(' || character == ')'
+        })
+        .map_or(text.len(), |offset| index + 1 + offset);
+    let left = &text[left_start..index];
+    let right = &text[index + 1..right_end];
+    let has_previous_group = text[..left_start].ends_with(',');
+    let valid_left = if has_previous_group {
+        left.len() == 3
+    } else {
+        (1..=3).contains(&left.len())
+    };
+    valid_left
+        && left.bytes().all(|byte| byte.is_ascii_digit())
+        && right.len() == 3
+        && right.bytes().all(|byte| byte.is_ascii_digit())
+}
+
 fn words(mut text: &str) -> Result<Vec<&str>, String> {
     if text.starts_with("```") {
         return Err(
@@ -143,12 +175,17 @@ fn words(mut text: &str) -> Result<Vec<&str>, String> {
                 return Err("Remove control characters from the text.".into());
             }
             end + 2
-        } else if text.starts_with('(') || text.starts_with(')') {
+        } else if text.starts_with('(') || text.starts_with(')') || text.starts_with(',') {
             1
         } else {
             let end = text
-                .find(|character: char| {
-                    character.is_whitespace() || character == '(' || character == ')'
+                .char_indices()
+                .find_map(|(index, character)| {
+                    let delimiter = character.is_whitespace()
+                        || character == '('
+                        || character == ')'
+                        || (character == ',' && !comma_is_grouping(text, index));
+                    delimiter.then_some(index)
                 })
                 .unwrap_or(text.len());
             if text[..end].contains(SMART_QUOTES) {
@@ -159,7 +196,9 @@ fn words(mut text: &str) -> Result<Vec<&str>, String> {
         let (word, rest) = text.split_at(size);
         if word.starts_with('"')
             && !rest.is_empty()
-            && !rest.starts_with(|character: char| character.is_whitespace() || character == ')')
+            && !rest.starts_with(|character: char| {
+                character.is_whitespace() || character == ')' || character == ','
+            })
         {
             return Err("Leave a space after the closing quote.".into());
         }
@@ -174,10 +213,17 @@ fn define<'a>(names: &mut Names<'a>, name: &'a str, kind: Kind) -> Result<(), St
         return Err(name_error(name));
     }
     if names.get(name).is_some_and(|old| *old != kind) {
+        let old = *names.get(name).unwrap();
+        let message = match (old, kind) {
+            (Kind::Text, Kind::Number) | (Kind::Number, Kind::Text) => {
+                "cannot switch between text and numbers"
+            }
+            _ => "cannot change its kind",
+        };
         return Err(if name.len() <= DIAGNOSTIC_NAME_LIMIT {
-            format!("'{name}' cannot switch between text and numbers. Use a different name.")
+            format!("'{name}' {message}. Use a different name.")
         } else {
-            "This name cannot switch between text and numbers. Use a different name.".into()
+            format!("This name {message}. Use a different name.")
         });
     }
     names.insert(name, kind);
@@ -205,6 +251,45 @@ fn term<'a>(word: &'a str, names: &Names) -> Result<(Term<'a>, Kind), String> {
         }
     })?;
     Ok((Term::Name(word), *kind))
+}
+
+fn list_kind(name: &str, names: &Names) -> Result<ElementKind, String> {
+    match names.get(name) {
+        Some(Kind::List(kind)) => Ok(*kind),
+        Some(Kind::Text | Kind::Number) => Err(format!(
+            "'{name}' is not a list. Set it with 'list of' first."
+        )),
+        None => Err(format!(
+            "'{name}' might have no value here. Set it to 'list of' values first."
+        )),
+    }
+}
+
+fn source_element_kind(kind: Kind) -> Option<ElementKind> {
+    match kind {
+        Kind::Text => Some(ElementKind::Text),
+        Kind::Number => Some(ElementKind::Decimal),
+        Kind::List(_) => None,
+    }
+}
+
+fn source_kind_for_element(kind: ElementKind) -> Kind {
+    match kind {
+        ElementKind::Text => Kind::Text,
+        ElementKind::Number | ElementKind::Decimal => Kind::Number,
+    }
+}
+
+fn list_kind_mismatch(expected: ElementKind, found: ElementKind) -> String {
+    let describe = |kind| match kind {
+        ElementKind::Text => "text",
+        ElementKind::Number | ElementKind::Decimal => "numbers",
+    };
+    format!(
+        "This list holds {} only, so it cannot also hold {}. Use a separate list for each kind.",
+        describe(expected),
+        describe(found)
+    )
 }
 
 fn parse_sign(word: &str) -> Result<Option<Sign>, String> {
@@ -251,6 +336,27 @@ fn parse_part<'a>(
         Err("Expected a value before '-'. For a negative number, write -3 with no space.".into())
     } else if matches!(token, "+" | "*" | "/" | "with") {
         Err("Expected a value before the sign.".into())
+    } else if token == "length" && parts.get(*pos + 1) == Some(&"of") {
+        let Some([_, "of", name]) = parts.get(*pos..=*pos + 2) else {
+            return Err("Write 'length of basket' to count a list's items.".into());
+        };
+        list_kind(name, names)?;
+        *pos += 3;
+        Ok((Expression::ListLength(name), Kind::Number))
+    } else if token == "item" && parts.get(*pos + 2) == Some(&"of") {
+        let Some([_, index, "of", name]) = parts.get(*pos..=*pos + 3) else {
+            return Err("Write 'item 1 of basket' to read an item from a list.".into());
+        };
+        let (index, index_kind) = term(index, names)?;
+        if index_kind != Kind::Number {
+            return Err("Use a positive whole number for an item number, like 1.".into());
+        }
+        let kind = list_kind(name, names)?;
+        *pos += 4;
+        Ok((
+            Expression::ListItem(name, index),
+            source_kind_for_element(kind),
+        ))
     } else if token == "note" {
         Err("Write 'note' at the start of a note.".into())
     } else {
@@ -408,6 +514,44 @@ fn expression<'a>(parts: &[&'a str], names: &Names) -> Result<(Expression<'a>, K
     if parts.is_empty() {
         return Err("Expected a value, like 20 or \"Hello\".".into());
     }
+    if parts[0] == "list" && parts.get(1) == Some(&"of") {
+        let mut items = Vec::new();
+        let mut item_kind = None;
+        let mut expect_item = true;
+        for &part in &parts[2..] {
+            if part == "," {
+                if expect_item {
+                    return Err("Put one item between each comma in a list.".into());
+                }
+                expect_item = true;
+                continue;
+            }
+            if !expect_item {
+                return Err("Separate list items with commas, like 'list of 1, 2, 3'.".into());
+            }
+            let (item, kind) = term(part, names)?;
+            let found_kind = source_element_kind(kind)
+                .ok_or("Lists cannot contain other lists. Use a record to group values.")?;
+            if let Some(expected) = item_kind
+                && expected != found_kind
+            {
+                return Err(list_kind_mismatch(expected, found_kind));
+            }
+            item_kind = Some(found_kind);
+            items.push(item);
+            if items.len() > ListLimits::default().max_elements {
+                return Err(format!(
+                    "A list can hold at most {} items.",
+                    ListLimits::default().max_elements
+                ));
+            }
+            expect_item = false;
+        }
+        if items.is_empty() || expect_item {
+            return Err("Add at least one item after 'list of'.".into());
+        }
+        return Ok((Expression::List(items), Kind::List(item_kind.unwrap())));
+    }
     let mut pos = 0;
     let (expr, kind) = parse_expr(parts, &mut pos, names, 0)?;
     if pos != parts.len() {
@@ -475,6 +619,11 @@ fn parse_comparison<'a>(tokens: &[&'a str], names: &Names) -> Result<Comparison<
     let (right, right_kind) = term(right_tok, names)?;
     if left_kind != right_kind {
         return Err("Compare two numbers or two pieces of text. Check the quotes.".into());
+    }
+    if matches!(left_kind, Kind::List(_)) {
+        return Err(
+            "Compare two numbers or two pieces of text. Lists cannot be compared yet.".into(),
+        );
     }
     if matches!(
         op,
@@ -563,6 +712,7 @@ fn near_miss(tokens: &[&str]) -> String {
 
 fn is_unquoted_phrase(parts: &[&str], names: &Names) -> bool {
     parts.len() > 1
+        && !matches!(parts.first().copied(), Some("list" | "length" | "item"))
         && parts.iter().all(|word| {
             !names.contains_key(*word) && word.bytes().all(|byte| byte.is_ascii_alphabetic())
         })
@@ -571,7 +721,7 @@ fn is_unquoted_phrase(parts: &[&str], names: &Names) -> bool {
 fn has_operator(words: &[&str]) -> bool {
     words
         .iter()
-        .any(|word| matches!(*word, "+" | "-" | "*" | "/" | "with" | "note"))
+        .any(|word| matches!(*word, "+" | "-" | "*" | "/" | "with" | "note" | ","))
 }
 
 fn one_edit_or_swap(left: &[u8], right: &[u8]) -> bool {
@@ -720,6 +870,12 @@ impl<'a> Parser<'a> {
                         );
                     }
                     let (value, kind) = expression(parts, names)?;
+                    if matches!(kind, Kind::List(_)) && !matches!(value, Expression::List(_)) {
+                        return Err(
+                            "Make a new list with 'list of'. A list name cannot be copied yet."
+                                .into(),
+                        );
+                    }
                     define(names, name, kind)?;
                     Action::Set(name, value)
                 }
@@ -750,6 +906,57 @@ impl<'a> Parser<'a> {
                 ["ask", "for", "a", "number", "as", name] => {
                     define(names, name, Kind::Number)?;
                     Action::Ask(name, Kind::Number)
+                }
+                ["add", parts @ ..] => {
+                    let Some(to) = parts.iter().rposition(|word| *word == "to") else {
+                        return Err("Write 'add \"orange\" to fruits'.".into());
+                    };
+                    if to == 0 || to + 2 != parts.len() {
+                        return Err("Write 'add \"orange\" to fruits'.".into());
+                    }
+                    let name = parts[to + 1];
+                    let expected = list_kind(name, names)?;
+                    let (item, item_kind) = expression(&parts[..to], names)?;
+                    let Some(found) = source_element_kind(item_kind) else {
+                        return Err("Lists cannot contain other lists.".into());
+                    };
+                    if found != expected {
+                        return Err(list_kind_mismatch(expected, found));
+                    }
+                    Action::ListAdd(name, item)
+                }
+                ["remove", "item", index, "from", name] => {
+                    list_kind(name, names)?;
+                    let (index, kind) = term(index, names)?;
+                    if kind != Kind::Number {
+                        return Err(
+                            "Use a positive whole number for an item number, like 1.".into()
+                        );
+                    }
+                    Action::ListRemove(name, index)
+                }
+                ["replace", "item", index, "of", name, "with", parts @ ..] if !parts.is_empty() => {
+                    let expected = list_kind(name, names)?;
+                    let (index, index_kind) = term(index, names)?;
+                    if index_kind != Kind::Number {
+                        return Err(
+                            "Use a positive whole number for an item number, like 1.".into()
+                        );
+                    }
+                    let (item, item_kind) = expression(parts, names)?;
+                    let Some(found) = source_element_kind(item_kind) else {
+                        return Err("Lists cannot contain other lists.".into());
+                    };
+                    if found != expected {
+                        return Err(list_kind_mismatch(expected, found));
+                    }
+                    Action::ListReplace(name, index, item)
+                }
+                ["remove", ..] => {
+                    return Err("Write 'remove item 2 from fruits'.".into());
+                }
+                ["replace", ..] => {
+                    return Err("Write 'replace item 1 of scores with 95'.".into());
                 }
                 ["ask", "for", "text"] => {
                     return Err("Add 'as' and a name, like 'ask for text as name'.".into());
