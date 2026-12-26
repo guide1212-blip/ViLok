@@ -1,11 +1,20 @@
 use super::*;
 use crate::decimal::{Decimal, DecimalError, MAX_SCALE};
 use crate::list::{ElementKind, ListLimits};
+use std::collections::HashSet;
 
 #[derive(Clone, Default)]
 struct Names<'a> {
     kinds: HashMap<&'a str, Kind>,
     record_fields: HashMap<&'a str, HashMap<&'a str, Kind>>,
+    task_names: HashSet<&'a str>,
+    tasks: HashMap<&'a str, TaskSignature<'a>>,
+}
+
+#[derive(Clone)]
+struct TaskSignature<'a> {
+    parameters: Vec<TaskParameter<'a>>,
+    return_kind: Kind,
 }
 
 impl<'a> Names<'a> {
@@ -35,11 +44,10 @@ const QUOTE_HELP: &str =
     "Use straight double quotes, like \"Hello\". Replace the curly quotes around the text.";
 const BRACKET_HELP: &str = "Add brackets to show which part comes first, like a + (b - c).";
 const DIAGNOSTIC_NAME_LIMIT: usize = 32;
-const COMMANDS: [&str; 10] = [
-    "set", "show", "ask", "if", "repeat", "for", "add", "remove", "replace", "note",
+const COMMANDS: [&str; 11] = [
+    "set", "show", "ask", "if", "repeat", "for", "add", "remove", "replace", "note", "task",
 ];
-const START_WORDS: &str =
-    "Start with 'set', 'show', 'ask', 'if', 'repeat', 'for', 'add', 'remove', 'replace' or 'note'.";
+const START_WORDS: &str = "Start with 'set', 'show', 'ask', 'if', 'repeat', 'for', 'add', 'remove', 'replace', 'note' or 'task'.";
 const RESERVED: &[&str] = &[
     "set",
     "to",
@@ -240,6 +248,11 @@ fn define<'a>(names: &mut Names<'a>, name: &'a str, kind: Kind) -> Result<(), St
     if !is_valid_name(name) {
         return Err(name_error(name));
     }
+    if names.task_names.contains(name) {
+        return Err(format!(
+            "'{name}' is a task name. Choose a different name for this value."
+        ));
+    }
     if let Some(&old) = names.get(name)
         && old != kind
     {
@@ -276,6 +289,11 @@ fn term<'a>(word: &'a str, names: &Names) -> Result<(Term<'a>, Kind), String> {
     }
     if !is_valid_name(word) {
         return Err(name_error(word));
+    }
+    if names.task_names.contains(word) {
+        return Err(format!(
+            "'{word}' is a task, not a value. Call it with 'using' after its name."
+        ));
     }
     let kind = names.get(word).ok_or_else(|| {
         if word.len() <= DIAGNOSTIC_NAME_LIMIT {
@@ -769,6 +787,98 @@ fn grouped_expression<'a>(
         return Err("Use +, -, * or 'with' between values.".into());
     }
     Ok((expression, kind))
+}
+
+struct ParsedTaskCall<'a> {
+    name: &'a str,
+    arguments: Vec<Expression<'a>>,
+    return_kind: Kind,
+}
+
+fn task_call<'a>(
+    parts: &[&'a str],
+    names: &Names<'a>,
+) -> Result<Option<ParsedTaskCall<'a>>, String> {
+    let Some(&task_name) = parts.first() else {
+        return Ok(None);
+    };
+    let Some(signature) = names.tasks.get(task_name) else {
+        return Ok(None);
+    };
+    if parts.len() == 1 && signature.parameters.is_empty() {
+        return Ok(Some(ParsedTaskCall {
+            name: task_name,
+            arguments: Vec::new(),
+            return_kind: signature.return_kind,
+        }));
+    }
+    if parts.get(1) != Some(&"using") {
+        return Err(format!(
+            "Call task '{task_name}' with 'using' and its inputs, like 'set result to {task_name} using value'."
+        ));
+    }
+    let mut argument_parts = Vec::new();
+    let mut start = 2;
+    let mut depth = 0usize;
+    for index in 2..=parts.len() {
+        if index < parts.len() {
+            match parts[index] {
+                "(" => depth += 1,
+                ")" => depth = depth.saturating_sub(1),
+                _ => {}
+            }
+        }
+        let at_end = index == parts.len();
+        if at_end || (parts[index] == "," && depth == 0) {
+            if start == index {
+                if at_end && argument_parts.is_empty() {
+                    break;
+                }
+                return Err("Put one task input between each comma.".into());
+            }
+            argument_parts.push(&parts[start..index]);
+            start = index + 1;
+        }
+    }
+    if argument_parts.len() != signature.parameters.len() {
+        let expected_word = if signature.parameters.len() == 1 {
+            "input"
+        } else {
+            "inputs"
+        };
+        let found_word = if argument_parts.len() == 1 {
+            "input"
+        } else {
+            "inputs"
+        };
+        return Err(format!(
+            "Task '{task_name}' needs {} {expected_word}, but this call supplies {} {found_word}.",
+            signature.parameters.len(),
+            argument_parts.len()
+        ));
+    }
+    let mut arguments = Vec::new();
+    arguments
+        .try_reserve_exact(argument_parts.len())
+        .map_err(|_| "Not enough memory to check these task inputs.".to_string())?;
+    for (parts, parameter) in argument_parts.iter().zip(&signature.parameters) {
+        let (argument, found) = expression(parts, names)?;
+        if found != parameter.kind {
+            return Err(format!(
+                "Input '{}' for task '{}' must be {}, not {}.",
+                parameter.name,
+                task_name,
+                kind_name(parameter.kind),
+                kind_name(found)
+            ));
+        }
+        arguments.push(argument);
+    }
+    Ok(Some(ParsedTaskCall {
+        name: task_name,
+        arguments,
+        return_kind: signature.return_kind,
+    }))
 }
 
 fn boolean_operators(tokens: &[&str]) -> Result<(bool, bool, bool), String> {
@@ -1333,6 +1443,31 @@ impl<'a> Parser<'a> {
                     }
                     Action::RecordSet(record, field, value)
                 }
+                ["set", name, "as", type_name, "to", parts @ ..]
+                    if parts
+                        .first()
+                        .is_some_and(|task_name| names.task_names.contains(task_name)) =>
+                {
+                    let expected = match *type_name {
+                        "text" => Kind::Text,
+                        "number" => Kind::Number,
+                        "boolean" => Kind::Boolean,
+                        _ => {
+                            return Err("Choose 'text', 'number' or 'boolean' after 'as'.".into());
+                        }
+                    };
+                    let Some(call) = task_call(parts, names)? else {
+                        return Err("A task cannot call another task in this draft.".into());
+                    };
+                    if expected != call.return_kind {
+                        return Err(format!(
+                            "'{name}' is declared as {type_name}, but the task returns {}.",
+                            kind_name(call.return_kind)
+                        ));
+                    }
+                    define(names, name, expected)?;
+                    Action::TaskAssign(name, call.name, call.arguments)
+                }
                 ["set", name, "as", type_name, "to", parts @ ..] => {
                     let expected = match *type_name {
                         "text" => Kind::Text,
@@ -1372,6 +1507,17 @@ impl<'a> Parser<'a> {
                     }
                     define(names, name, expected)?;
                     Action::Set(name, value)
+                }
+                ["set", name, "to", parts @ ..]
+                    if parts
+                        .first()
+                        .is_some_and(|task_name| names.task_names.contains(task_name)) =>
+                {
+                    let Some(call) = task_call(parts, names)? else {
+                        return Err("A task cannot call another task in this draft.".into());
+                    };
+                    define(names, name, call.return_kind)?;
+                    Action::TaskAssign(name, call.name, call.arguments)
                 }
                 ["set", name, "to", parts @ ..] => {
                     if parts.is_empty() {
@@ -1523,7 +1669,10 @@ impl<'a> Parser<'a> {
                         self.lines.next();
                         self.block(&mut no_names, depth + 1)?
                     } else {
-                        Program(Vec::new())
+                        Program {
+                            steps: Vec::new(),
+                            tasks: Vec::new(),
+                        }
                     };
                     self.close(line, "if")?;
                     // Only names set on both paths are safe after the choice.
@@ -1663,8 +1812,194 @@ impl<'a> Parser<'a> {
             };
             steps.push(Step { line, action });
         }
-        Ok(Program(steps))
+        Ok(Program {
+            steps,
+            tasks: Vec::new(),
+        })
     }
+}
+
+const MAX_TASKS: usize = 64;
+const MAX_TASK_PARAMETERS: usize = 32;
+
+struct RawTask<'a> {
+    line: usize,
+    header: Vec<&'a str>,
+    body: Vec<(usize, Vec<&'a str>)>,
+}
+
+type SourceLine<'a> = (usize, Vec<&'a str>);
+type SourceError = (usize, String);
+
+struct TaskSections<'a> {
+    main: Vec<SourceLine<'a>>,
+    tasks: Vec<RawTask<'a>>,
+}
+
+fn split_tasks<'a>(lines: Vec<SourceLine<'a>>) -> Result<TaskSections<'a>, SourceError> {
+    let mut main = Vec::new();
+    let mut tasks = Vec::new();
+    let mut index = 0;
+    let mut defining_tasks = false;
+    while index < lines.len() {
+        if lines[index].1.first() != Some(&"task") {
+            if defining_tasks {
+                return Err((
+                    lines[index].0,
+                    "Put the main steps before task definitions.".into(),
+                ));
+            }
+            main.push(lines[index].clone());
+            index += 1;
+            continue;
+        }
+        defining_tasks = true;
+        if tasks.len() == MAX_TASKS {
+            return Err((
+                lines[index].0,
+                format!("A program can define at most {MAX_TASKS} tasks."),
+            ));
+        }
+        let (line, header) = lines[index].clone();
+        index += 1;
+        let body_start = index;
+        while index < lines.len() && lines[index].1.as_slice() != ["end", "task"] {
+            if lines[index].1.first() == Some(&"task") {
+                return Err((lines[index].0, "Tasks cannot be nested.".into()));
+            }
+            index += 1;
+        }
+        if index == lines.len() {
+            return Err((line, "Close this task with 'end task'.".into()));
+        }
+        tasks.push(RawTask {
+            line,
+            header,
+            body: lines[body_start..index].to_vec(),
+        });
+        index += 1;
+    }
+    Ok(TaskSections { main, tasks })
+}
+
+fn task_header<'a>(
+    raw: &RawTask<'a>,
+    task_names: &HashSet<&'a str>,
+) -> Result<(&'a str, Vec<TaskParameter<'a>>), (usize, String)> {
+    let invalid = |message: &str| (raw.line, message.to_string());
+    let [_, task_name, header_parts @ ..] = raw.header.as_slice() else {
+        return Err(invalid(
+            "Write a task like 'task double' or 'task double using value as number'.",
+        ));
+    };
+    if !is_valid_name(task_name) || task_name.len() > 64 {
+        return Err(invalid(
+            "Choose a lowercase task name like 'double' or 'split_bill'.",
+        ));
+    }
+    if header_parts.is_empty() {
+        return Ok((task_name, Vec::new()));
+    }
+    let Some(parameters) = header_parts.strip_prefix(&["using"]) else {
+        return Err(invalid(
+            "Add 'using' before the task inputs, like 'task double using value as number'.",
+        ));
+    };
+    if parameters.is_empty() {
+        return Err(invalid(
+            "Add an input after 'using', like 'task double using value as number'.",
+        ));
+    }
+    let mut result = Vec::new();
+    let mut seen = HashSet::new();
+    for parameter in parameters.split(|word| *word == ",") {
+        if parameter.len() != 3 || parameter[1] != "as" {
+            return Err(invalid(
+                "Write each input as 'name as text', 'name as number' or 'name as boolean'.",
+            ));
+        }
+        let name = parameter[0];
+        if !is_valid_name(name) || name.len() > 64 || task_names.contains(name) {
+            return Err(invalid(
+                "Choose a new lowercase input name that is not a task name.",
+            ));
+        }
+        if !seen.insert(name) {
+            return Err(invalid("Each task input needs a different name."));
+        }
+        let kind = match parameter[2] {
+            "text" => Kind::Text,
+            "number" => Kind::Number,
+            "boolean" => Kind::Boolean,
+            _ => {
+                return Err(invalid(
+                    "Choose 'text', 'number' or 'boolean' for each task input.",
+                ));
+            }
+        };
+        if result.len() == MAX_TASK_PARAMETERS {
+            return Err((
+                raw.line,
+                format!("A task can have at most {MAX_TASK_PARAMETERS} inputs."),
+            ));
+        }
+        result.push(TaskParameter { name, kind });
+    }
+    if result.is_empty() {
+        return Err(invalid("Add at least one task input."));
+    }
+    Ok((task_name, result))
+}
+
+fn task_definition<'a>(
+    raw: RawTask<'a>,
+    name: &'a str,
+    parameters: Vec<TaskParameter<'a>>,
+    task_names: &HashSet<&'a str>,
+) -> Result<TaskDefinition<'a>, (usize, String)> {
+    let Some((return_line, return_tokens)) = raw.body.last() else {
+        return Err((
+            raw.line,
+            "End a task with 'give back value' to return its result.".into(),
+        ));
+    };
+    if return_tokens.len() < 3 || return_tokens[..2] != ["give", "back"] {
+        return Err((
+            *return_line,
+            "End a task with 'give back value' to return its result.".into(),
+        ));
+    }
+    let mut names = Names::new();
+    names.task_names.clone_from(task_names);
+    for parameter in &parameters {
+        names.insert(parameter.name, parameter.kind);
+    }
+    let body_lines = raw.body[..raw.body.len() - 1].to_vec();
+    let mut parser = Parser {
+        lines: body_lines.into_iter().peekable(),
+        line: raw.line,
+        iterating_lists: Vec::new(),
+    };
+    let body = parser
+        .block(&mut names, 0)
+        .map_err(|why| (parser.line, why))?;
+    parser.line = *return_line;
+    let (return_value, return_kind) =
+        expression(&return_tokens[2..], &names).map_err(|why| (parser.line, why))?;
+    if !matches!(return_kind, Kind::Text | Kind::Number | Kind::Boolean) {
+        return Err((
+            parser.line,
+            "Tasks can return text, numbers or yes/no values for now.".into(),
+        ));
+    }
+    Ok(TaskDefinition {
+        name,
+        parameters,
+        return_kind,
+        body,
+        return_value,
+        return_line: *return_line,
+    })
 }
 
 pub fn check(source: &str) -> Result<Program<'_>, String> {
@@ -1678,12 +2013,52 @@ pub fn check(source: &str) -> Result<Program<'_>, String> {
         let line = index + 1;
         lines.push((line, words(trimmed).map_err(|why| error(line, why))?));
     }
+    let TaskSections {
+        main: main_lines,
+        tasks: raw_tasks,
+    } = split_tasks(lines).map_err(|(line, why)| error(line, why))?;
+    let mut task_names = HashSet::new();
+    for task in &raw_tasks {
+        let Some(task_name) = task.header.get(1).copied() else {
+            return Err(error(
+                task.line,
+                "Write a task like 'task double using value as number'.".into(),
+            ));
+        };
+        if !task_names.insert(task_name) {
+            return Err(error(
+                task.line,
+                format!("Task '{task_name}' is defined more than once."),
+            ));
+        }
+    }
+    let mut tasks = Vec::new();
+    let mut signatures = HashMap::new();
+    for raw in raw_tasks {
+        let (name, parameters) =
+            task_header(&raw, &task_names).map_err(|(line, why)| error(line, why))?;
+        let task = task_definition(raw, name, parameters, &task_names)
+            .map_err(|(line, why)| error(line, why))?;
+        signatures.insert(
+            name,
+            TaskSignature {
+                parameters: task.parameters.clone(),
+                return_kind: task.return_kind,
+            },
+        );
+        tasks.push(task);
+    }
+    let mut names = Names::new();
+    names.task_names = task_names;
+    names.tasks = signatures;
     let mut parser = Parser {
-        lines: lines.into_iter().peekable(),
+        lines: main_lines.into_iter().peekable(),
         line: 1,
         iterating_lists: Vec::new(),
     };
-    parser
-        .block(&mut Names::new(), 0)
-        .map_err(|why| error(parser.line, why))
+    let mut program = parser
+        .block(&mut names, 0)
+        .map_err(|why| error(parser.line, why))?;
+    program.tasks = tasks;
+    Ok(program)
 }
