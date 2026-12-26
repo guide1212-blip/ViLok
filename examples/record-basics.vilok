@@ -1,0 +1,10 @@
+set product to record
+    name: "Notebook"
+    quantity: 12
+    unit_price: 2.50
+end record
+set quantity of product to 15
+set inventory_value to (quantity of product) * (unit_price of product)
+show name of product
+show "Stock value:" with inventory_value
+show product

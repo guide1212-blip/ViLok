@@ -934,3 +934,80 @@ fn list_indices_are_one_based_and_out_of_range_is_a_runtime_error() {
         "Lists cannot be compared yet",
     );
 }
+
+#[test]
+fn record_literals_field_access_and_updates_run_in_source() {
+    let source = "set product to record\n\
+    name: \"Notebook\"\n\
+    quantity: 12\n\
+    unit_price: 2.50\n\
+end record\n\
+set quantity of product to 15\n\
+set inventory_value to (quantity of product) * (unit_price of product)\n\
+show name of product\n\
+show \"Stock value:\" with inventory_value\n\
+show product";
+    assert_eq!(
+        run(source, ""),
+        "Notebook\nStock value: 37.5\nname=\"Notebook\", quantity=15, unit_price=2.5\n"
+    );
+}
+
+#[test]
+fn record_keyword_stays_contextual_for_existing_variable_names() {
+    assert_eq!(
+        run(
+            "set record to \"plain text\"\nset label to record\nshow label",
+            ""
+        ),
+        "plain text\n"
+    );
+}
+
+#[test]
+fn record_fields_after_a_choice_must_match_on_both_paths() {
+    let source = "set choice to 1\n\
+if choice is 1\n\
+    set student to record\n\
+        name: \"Maya\"\n\
+        score: 85\n\
+    end record\n\
+otherwise\n\
+    set student to record\n\
+        name: \"Asha\"\n\
+    end record\n\
+end if\n\
+show name of student";
+    assert_eq!(run(source, ""), "Maya\n");
+    let missing_field = source.replace("show name", "show score");
+    rejects(&missing_field, "does not have a field named 'score'");
+}
+
+#[test]
+fn record_checking_rejects_invalid_fields_and_implicit_aliases() {
+    rejects(
+        "set student to record\nname: \"Maya\"\nname: \"Asha\"\nend record",
+        "The field 'name' appears more than once",
+    );
+    rejects(
+        "set student to record\nname: \"Maya\"\nend record\nset name of student to 85",
+        "This field holds text, so it cannot be changed to numbers",
+    );
+    rejects(
+        "set student to record\nname: \"Maya\"\nend record\nshow grade of student",
+        "does not have a field named 'grade'",
+    );
+    rejects(
+        "set student to record\nname: \"Maya\"\nend record\nset grade of student to 85",
+        "does not have a field named 'grade'",
+    );
+    rejects(
+        "set student to record\nname: \"Maya\"\nend record\nset other to student",
+        "Record names cannot be copied yet",
+    );
+    rejects(
+        "set outer to record\ninner: list of 1\nend record",
+        "Record fields can hold text or numbers for now",
+    );
+    rejects("set empty to record\nend record", "Add at least one field");
+}

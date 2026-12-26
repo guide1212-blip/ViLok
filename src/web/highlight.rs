@@ -6,7 +6,7 @@ const OP_WORDS: &[&str] = &[
     "to", "from", "is", "not", "more", "less", "than", "at", "least", "most", "and", "or", "with",
 ];
 const KW_WORDS: &[&str] = &[
-    "for", "text", "a", "number", "as", "note", "list", "length", "item", "of",
+    "for", "text", "a", "number", "as", "note", "list", "length", "item", "of", "record",
 ];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -155,7 +155,7 @@ pub fn tokenize_line(line: &str) -> Vec<Token> {
                     k += 1;
                 }
                 let clause = text_of(&chars[closing_start..k]);
-                if (clause == "if" || clause == "repeat") && k > closing_start {
+                if matches!(clause.as_str(), "if" | "repeat" | "record") && k > closing_start {
                     tokens.push(Token {
                         kind: "block",
                         text: text_of(&chars[i..k]),
