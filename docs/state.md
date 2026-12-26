@@ -58,7 +58,7 @@ The number range, lowercase name rules, list caps, depth of 32 blocks and 32 bra
 
 | Feature | Syntax | Normal interpreter | Native/WASM | PR |
 | --- | --- | --- | --- | --- |
-| Bounded lists: literal, length, read, append, remove, replace | `list of`, `length of`, `item N of`, `add`, `remove item N`, `replace item N` | Implemented | Shared Rust engine; native and WASM | Pending |
+| Bounded lists: literal, length, read, append, remove, replace | `list of`, `length of`, `item N of`, `add`, `remove item N`, `replace item N` | Implemented | Shared Rust engine; native and WASM | [guide1212-blip/ViLok#2](https://github.com/guide1212-blip/ViLok/pull/2) |
 | Bounded records | None approved | Internal Rust foundation only | Not exposed | #44 |
 | Bounded tasks and returns | None approved | Internal Rust foundation only | Not exposed | #42 |
 | Structured failures | None approved | Internal Rust foundation only | Not exposed | #43 |
