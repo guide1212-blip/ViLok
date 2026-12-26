@@ -90,6 +90,25 @@ remove item 3 from groceries
 show groceries"#,
     },
     Example {
+        id: "records",
+        category: "Practical examples",
+        title: "Product record (draft syntax)",
+        difficulty: "Beginner+",
+        description: "Builds a bounded structured value, reads its fields and updates the quantity.",
+        expected: "Prints the product name, stock value and updated fields in name order.",
+        default_input: "",
+        code: r#"set product to record
+    name: "Notebook"
+    quantity: 12
+    unit_price: 2.50
+end record
+set quantity of product to 15
+set inventory_value to (quantity of product) * (unit_price of product)
+show name of product
+show "Stock value:" with inventory_value
+show product"#,
+    },
+    Example {
         id: "shopping",
         category: "Practical examples",
         title: "Shopping total",

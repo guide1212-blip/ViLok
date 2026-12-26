@@ -226,6 +226,16 @@ fn highlighter_is_declarative_and_string_safe() {
     assert_eq!(closing[0].kind, "block");
     assert_eq!(closing[0].text, "end repeat");
 
+    let record = tokenize_line("set product to record");
+    assert!(
+        record
+            .iter()
+            .any(|token| token.kind == "kw" && token.text == "record")
+    );
+    let record_close = tokenize_line("end record");
+    assert_eq!(record_close.len(), 1);
+    assert_eq!(record_close[0].kind, "block");
+
     let negative = tokenize_line("set total to a * -2");
     assert!(negative.iter().any(|t| t.kind == "op" && t.text == "*"));
     assert!(negative.iter().any(|t| t.kind == "num" && t.text == "-2"));
@@ -414,8 +424,8 @@ fn site_and_playground_build_and_verify_in_fresh_directories() {
     assert!(built.total_bytes > 0);
     let checked = verify::verify_site(&dist).unwrap();
     assert_eq!(checked.required_artifacts, 28);
-    assert_eq!(checked.search_entries, 29);
-    assert_eq!(checked.query_links, 22);
+    assert_eq!(checked.search_entries, 30);
+    assert_eq!(checked.query_links, 23);
     assert!(checked.checked_links > 600);
 
     let home = fs::read_to_string(dist.join("index.html")).unwrap();

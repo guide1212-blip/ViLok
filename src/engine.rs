@@ -3,6 +3,7 @@ mod parser;
 use crate::budget::{self, AnswerError, AnswerReader, Budgets, LimitedWriter};
 use crate::decimal::{Decimal, DecimalError};
 use crate::list::{ElementKind, List, ListElement, ListLimits, RunBudget};
+use crate::record::{FieldSpec, Record, RecordLimits, RecordRunBudget, RecordSchema, RecordValue};
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -14,6 +15,7 @@ enum Kind {
     Number,
     Text,
     List(ElementKind),
+    Record,
 }
 
 #[derive(Clone, Debug)]
@@ -21,6 +23,7 @@ enum Value {
     Number(Decimal),
     Text(Rc<str>),
     List(Rc<RefCell<List<ListElement>>>),
+    Record(Rc<RefCell<Record>>),
 }
 
 impl Value {
@@ -29,6 +32,10 @@ impl Value {
             Self::Text(text) => Ok(text.to_string()),
             Self::Number(number) => Ok(number.to_string()),
             Self::List(list) => list
+                .borrow()
+                .display_within(limit)
+                .map_err(|error| error.to_string()),
+            Self::Record(record) => record
                 .borrow()
                 .display_within(limit)
                 .map_err(|error| error.to_string()),
@@ -42,12 +49,19 @@ impl PartialEq for Value {
             (Self::Number(left), Self::Number(right)) => left == right,
             (Self::Text(left), Self::Text(right)) => left == right,
             (Self::List(_), Self::List(_))
+            | (Self::Record(_), Self::Record(_))
             | (Self::Number(_), Self::Text(_))
             | (Self::Text(_), Self::Number(_))
             | (Self::Number(_), Self::List(_))
             | (Self::List(_), Self::Number(_))
             | (Self::Text(_), Self::List(_))
-            | (Self::List(_), Self::Text(_)) => false,
+            | (Self::List(_), Self::Text(_))
+            | (Self::Number(_), Self::Record(_))
+            | (Self::Record(_), Self::Number(_))
+            | (Self::Text(_), Self::Record(_))
+            | (Self::Record(_), Self::Text(_))
+            | (Self::List(_), Self::Record(_))
+            | (Self::Record(_), Self::List(_)) => false,
         }
     }
 }
@@ -73,6 +87,7 @@ enum Expression<'a> {
     List(Vec<Term<'a>>),
     ListLength(&'a str),
     ListItem(&'a str, Term<'a>),
+    RecordField(&'a str, &'a str),
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -99,6 +114,8 @@ enum Condition<'a> {
 
 enum Action<'a> {
     Set(&'a str, Expression<'a>),
+    RecordCreate(&'a str, Vec<RecordEntry<'a>>),
+    RecordSet(&'a str, &'a str, Expression<'a>),
     Show(Expression<'a>),
     Ask(&'a str, Kind),
     ListAdd(&'a str, Expression<'a>),
@@ -106,6 +123,12 @@ enum Action<'a> {
     ListReplace(&'a str, Term<'a>, Expression<'a>),
     If(Condition<'a>, Program<'a>, Program<'a>),
     Repeat(Term<'a>, Program<'a>),
+}
+
+struct RecordEntry<'a> {
+    name: &'a str,
+    expression: Expression<'a>,
+    kind: Kind,
 }
 
 struct Step<'a> {
@@ -228,6 +251,19 @@ impl Expression<'_> {
                 let item = list.get(index).map_err(|error| error.to_string())?.clone();
                 Ok(value_from_list_element(item))
             }
+            Self::RecordField(record_name, field_name) => {
+                let Some(Value::Record(record)) = values.get(record_name) else {
+                    unreachable!("check requires a record here")
+                };
+                record
+                    .borrow()
+                    .get(field_name)
+                    .cloned()
+                    .map(value_from_record_value)
+                    .ok_or_else(|| {
+                        format!("This record does not have a field named '{field_name}'.")
+                    })
+            }
         }
     }
 }
@@ -237,6 +273,7 @@ fn list_element(value: Value) -> Result<ListElement, String> {
         Value::Text(text) => Ok(ListElement::text_rc(text)),
         Value::Number(number) => Ok(ListElement::decimal(number)),
         Value::List(_) => Err("Lists cannot contain other lists.".into()),
+        Value::Record(_) => Err("Lists cannot contain records yet.".into()),
     }
 }
 
@@ -245,6 +282,27 @@ fn value_from_list_element(value: ListElement) -> Value {
         ListElement::Text(text) => Value::Text(text),
         ListElement::Number(number) => Value::Number(Decimal::from(number)),
         ListElement::Decimal(number) => Value::Number(number),
+    }
+}
+
+fn record_value(value: Value) -> Result<RecordValue, String> {
+    match value {
+        Value::Text(text) => Ok(RecordValue::text_rc(text)),
+        Value::Number(number) => Ok(RecordValue::decimal(number)),
+        Value::List(_) | Value::Record(_) => {
+            Err("Record fields can hold text or numbers, not another collection.".into())
+        }
+    }
+}
+
+fn value_from_record_value(value: RecordValue) -> Value {
+    match value {
+        RecordValue::Text(text) => Value::Text(text),
+        RecordValue::Number(number) => Value::Number(Decimal::from(number)),
+        RecordValue::Decimal(number) => Value::Number(number),
+        RecordValue::Boolean(_) => {
+            unreachable!("the source language does not yet create boolean record fields")
+        }
     }
 }
 
@@ -278,6 +336,13 @@ fn list_value_mut<'a>(
         unreachable!("check requires a list here")
     };
     list
+}
+
+fn record_value_mut<'a>(values: &'a mut Values<'_>, name: &str) -> &'a mut Rc<RefCell<Record>> {
+    let Some(Value::Record(record)) = values.get_mut(name) else {
+        unreachable!("check requires a record here")
+    };
+    record
 }
 
 impl Comparison<'_> {
@@ -323,6 +388,7 @@ struct Run<'a, 'io> {
     output: LimitedWriter<'io>,
     value_limit: usize,
     list_budget: RunBudget,
+    record_budget: RecordRunBudget,
     started: usize,
     completed: usize,
 }
@@ -425,6 +491,49 @@ impl<'a> Run<'a, '_> {
                         .evaluate(&self.values, self.value_limit, &self.list_budget)
                         .map_err(|why| fail(&why))?;
                     self.values.insert(name, value);
+                }
+                Action::RecordCreate(name, entries) => {
+                    let mut specs = Vec::new();
+                    let mut fields = Vec::new();
+                    specs
+                        .try_reserve_exact(entries.len())
+                        .map_err(|_| fail("Not enough memory to create this record."))?;
+                    fields
+                        .try_reserve_exact(entries.len())
+                        .map_err(|_| fail("Not enough memory to create this record."))?;
+                    for entry in entries {
+                        let value = entry
+                            .expression
+                            .evaluate(&self.values, self.value_limit, &self.list_budget)
+                            .map_err(|why| fail(&why))?;
+                        let value = record_value(value).map_err(|why| fail(&why))?;
+                        specs.push(FieldSpec::new(entry.name, value.kind()));
+                        fields.push(
+                            Record::field(entry.name, value)
+                                .map_err(|error| fail(&error.to_string()))?,
+                        );
+                    }
+                    let schema =
+                        RecordSchema::new(&specs).map_err(|error| fail(&error.to_string()))?;
+                    let record = Record::build_fixed(
+                        schema,
+                        &fields,
+                        RecordLimits::default(),
+                        &self.record_budget,
+                    )
+                    .map_err(|error| fail(&error.to_string()))?;
+                    self.values
+                        .insert(name, Value::Record(Rc::new(RefCell::new(record))));
+                }
+                Action::RecordSet(name, field, expression) => {
+                    let value = expression
+                        .evaluate(&self.values, self.value_limit, &self.list_budget)
+                        .map_err(|why| fail(&why))?;
+                    let value = record_value(value).map_err(|why| fail(&why))?;
+                    record_value_mut(&mut self.values, name)
+                        .borrow_mut()
+                        .set_field(field, value)
+                        .map_err(|error| fail(&error.to_string()))?;
                 }
                 Action::Show(expression) => {
                     let value = expression
@@ -534,6 +643,7 @@ impl<'a> Program<'a> {
             output: LimitedWriter::new(output, budgets.output_bytes),
             value_limit: budgets.value_bytes,
             list_budget: RunBudget::new(),
+            record_budget: RecordRunBudget::new(),
             started: 0,
             completed: 0,
         };

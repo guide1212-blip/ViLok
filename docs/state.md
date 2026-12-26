@@ -20,11 +20,10 @@ Use the [ViLok board](https://github.com/users/sazid63/projects/2/views/1) and l
 
 - The merged host budget layer bounds source, one answer, all answers and output. A host limit for joined text values stops `with` from growing one value without bound. Exact decimals are connected to source syntax for literals, arithmetic, division, number input and `round`. The first bounded-list slice is now connected to the normal interpreter: comma-separated literals, length, one-based indexing, append, indexed removal and indexed replacement. The source path uses the existing shared list accounting; see the [bounded-lists RFC](design/bounded-lists.md). An isolated default-deny permission model remains a simulation; PR #41 adds an isolated [read-only capability proof](design/read-only-capability-proof.md) with reference-protocol tests and Linux-only native experiments. Real file commands remain disabled, and the public interpreter is not sandboxed for filesystem access. The experimental structured-failure core (`src/failure.rs`) and its RFC still do not change the parser or runner. See the [threat model](design/threat-model.md) and [security testing notes](security-testing.md).
 
-- The experimental bounded record foundation is under branch
-  `work/bounded-record-foundation`, separate from OpenCode's structured
-  failure work and PR #42's bounded task foundation. It is not parser or
-  language syntax. Its fixed and flexible layouts, text and field limits,
-  exact-decimal values and shared run accounting are documented in
+- The bounded record foundation from PR #44 is still experimental. The
+  `work/record-source-draft` branch now connects fixed-schema records to the
+  parser and runner with proposed syntax; it is not approved language
+  behavior. Its scope, limits, and open syntax questions are in
   [bounded-records.md](design/bounded-records.md).
 - A parser-free, dependency-free static semantic checker prototype is on
   `work/static-semantic-checker`. It checks an in-memory typed representation
@@ -44,7 +43,7 @@ Check [open PRs](https://github.com/sazid63/ViLok/pulls) and the latest session 
 
 ## Next
 
-- Add `for each` after its variable-scope and list-mutation rules are approved; then expose bounded records through the normal interpreter.
+- Resolve `for each` scope and mutation rules, then expose list iteration; the record source syntax is proposed in a separate draft pending maintainer review.
 - Measure the [input budget test profile](design/input-limits.md) before choosing runner defaults. No fixed language-wide input size was adopted.
 - Before release, verify that the [license text](../LICENSE) and Cargo metadata are included in release packages. Follow the [release checklist](release-checklist.md).
 - Try the quiz and shopping program with first-time users. Check whether they can change the question and fix a mistake using the error message.
@@ -58,7 +57,7 @@ The number range, lowercase name rules, list caps, depth of 32 blocks and 32 bra
 
 | Feature | Syntax | Normal interpreter | Native/WASM | PR |
 | --- | --- | --- | --- | --- |
-| Bounded lists: literal, length, read, append, remove, replace | `list of`, `length of`, `item N of`, `add`, `remove item N`, `replace item N` | Implemented | Shared Rust engine; native and WASM | [guide1212-blip/ViLok#2](https://github.com/guide1212-blip/ViLok/pull/2) |
-| Bounded records | None approved | Internal Rust foundation only | Not exposed | #44 |
+| Bounded lists: literal, length, read, append, remove, replace | `list of`, `length of`, `item N of`, `add`, `remove item N`, `replace item N` | Implemented | Shared Rust engine; native and WASM | [sazid63/ViLok#51](https://github.com/sazid63/ViLok/pull/51) |
+| Bounded records | Draft: `set product to record`, `field of product`, `set field of product to value` | Implemented on draft branch; not approved | Shared Rust engine; native and WASM builds pass | [Draft PR #3](https://github.com/guide1212-blip/ViLok/pull/3) |
 | Bounded tasks and returns | None approved | Internal Rust foundation only | Not exposed | #42 |
 | Structured failures | None approved | Internal Rust foundation only | Not exposed | #43 |
