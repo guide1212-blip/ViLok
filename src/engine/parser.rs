@@ -1208,6 +1208,46 @@ impl<'a> Parser<'a> {
                     }
                     Action::RecordSet(record, field, value)
                 }
+                ["set", name, "as", type_name, "to", parts @ ..] => {
+                    let expected = match *type_name {
+                        "text" => Kind::Text,
+                        "number" => Kind::Number,
+                        "boolean" => Kind::Boolean,
+                        _ => {
+                            return Err("Choose 'text', 'number' or 'boolean' after 'as'.".into());
+                        }
+                    };
+                    if parts.is_empty() {
+                        return Err(
+                            "Add a value after 'to', like 'set age as number to 18'.".into()
+                        );
+                    }
+                    if parts.len() > 1
+                        && !has_operator(parts)
+                        && parts[0].starts_with('"')
+                        && parts[0].ends_with('"')
+                    {
+                        return Err(
+                            "The closing quote ends the text. Remove extra words or put them inside the quotes, like 'set message as text to \"Hello there\"'."
+                                .into(),
+                        );
+                    }
+                    if is_unquoted_phrase(parts, names) {
+                        return Err(
+                            "Put text in double quotes, like 'set message as text to \"Hello there\"'."
+                                .into(),
+                        );
+                    }
+                    let (value, found) = expression(parts, names)?;
+                    if expected != found {
+                        return Err(format!(
+                            "'{name}' is declared as {type_name}, but the value is {}.",
+                            kind_name(found)
+                        ));
+                    }
+                    define(names, name, expected)?;
+                    Action::Set(name, value)
+                }
                 ["set", name, "to", parts @ ..] => {
                     if parts.is_empty() {
                         return Err("Add a value after 'to', like 'set price to 20'.".into());
@@ -1425,6 +1465,19 @@ impl<'a> Parser<'a> {
                     return Err(
                         "Write 'for each fruit in fruits', then close it with 'end for'.".into(),
                     );
+                }
+                ["set", _, "as"] => {
+                    return Err("Choose 'text', 'number' or 'boolean' after 'as'.".into());
+                }
+                ["set", _, "as", type_name]
+                    if !matches!(*type_name, "text" | "number" | "boolean") =>
+                {
+                    return Err("Choose 'text', 'number' or 'boolean' after 'as'.".into());
+                }
+                ["set", name, "as", type_name] => {
+                    return Err(format!(
+                        "Add 'to' and a value, like 'set {name} as {type_name} to 18'."
+                    ));
                 }
                 ["set", rest @ ..] => {
                     let to = rest.iter().position(|w| *w == "to").unwrap_or(0);

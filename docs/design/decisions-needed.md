@@ -128,3 +128,12 @@ stabilizing the syntax, decide:
 The draft keeps the approved rule that one expression cannot mix `and` and
 `or`, and short-circuits both operators. See
 [data-model.md](data-model.md#yes-no-values-and-expressions-open-proposal).
+
+### Explicit scalar type declarations (open)
+
+A separate draft proposes `set name as text|number|boolean to value` as an
+optional check while keeping inference as the default. Decide whether this
+wording is suitable and whether the initial annotation set should include only
+scalars or also bounded lists and records. Optional values need their own
+representation and are not part of this draft. See
+[data-model.md](data-model.md#optional-scalar-type-declarations-open-proposal).

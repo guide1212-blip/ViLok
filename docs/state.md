@@ -31,6 +31,12 @@ Use the [ViLok board](https://github.com/users/sazid63/projects/2/views/1) and l
   record fields. The spelling, bare-`if` behavior and container support remain
   open; the guide and specification do not present it as supported syntax.
 
+- A candidate for explicit `text`, `number` and `boolean` annotations is on
+  `work/explicit-types-draft`. Inference remains the default; the annotation
+  wording and whether to extend it to collections need maintainer approval.
+  The guide and specification do not present it as supported syntax. See
+  [Draft PR #7](https://github.com/guide1212-blip/ViLok/pull/7).
+
 - The bounded record foundation from PR #44 is still experimental. PR #52
   connected fixed-schema records to the parser and runner with proposed
   syntax, but the syntax is not approved language behavior. Its scope, limits,
@@ -48,6 +54,8 @@ Use the [ViLok board](https://github.com/users/sazid63/projects/2/views/1) and l
   bare boolean check such as `if ready` is accepted, and whether boolean
   list/record values are in scope. The draft implementation is documented in
   [data-model.md](design/data-model.md#yes-no-values-and-expressions-open-proposal).
+- Whether optional scalar type annotations should use `set name as type to
+  value`, and whether the first version should annotate lists or records.
 - List iteration and empty-list construction remain undecided, as do language questions 11 and 13 to 15 in [decisions-needed.md](design/decisions-needed.md). Questions 1 to 7 are built as 0.3. Questions 8, 9, 10's initial list slice and 12 are decided in [decisions.md](decisions.md).
 - Whether to bump the package version from 0.2.0 to 0.3 and publish a release.
 
@@ -75,6 +83,7 @@ The number range, lowercase name rules, list caps, depth of 32 blocks and 32 bra
 | Bounded lists: literal, length, read, append, remove, replace | `list of`, `length of`, `item N of`, `add`, `remove item N`, `replace item N` | Implemented | Shared Rust engine; native and WASM | [sazid63/ViLok#51](https://github.com/sazid63/ViLok/pull/51) |
 | Bounded records | Proposal: `set product to record`, `field of product`, `set field of product to value` | Experimental source integration in main; syntax not approved | Shared Rust engine; native and WASM builds pass | [sazid63/ViLok#52](https://github.com/sazid63/ViLok/pull/52) |
 | List iteration | Proposal: `for each name in list`, `end for` | Implemented on draft branch; syntax and mutation rules not approved | Shared Rust engine; native tests and WASM/browser builds pass | [Draft PR #4](https://github.com/guide1212-blip/ViLok/pull/4), stacked on record PR #3 |
-| Yes/no values and expressions | Proposal: `yes`/`no`, `not`, `and`, `or` | Implemented on draft branch; literal spelling, bare checks and container scope remain open | Shared Rust engine; validation pending | Draft branch `work/boolean-values-draft` |
+| Yes/no values and expressions | Proposal: `yes`/`no`, `not`, `and`, `or` | Implemented on draft branch; literal spelling, bare checks and container scope remain open | Shared Rust engine; native/WASM validation passes | [Draft PR #6](https://github.com/guide1212-blip/ViLok/pull/6), stacked on PR #4 |
+| Explicit scalar types | Proposal: `set name as text/number/boolean to value` | Implemented on draft branch; optional annotation scope remains open | Shared Rust engine; native/WASM validation passes | [Draft PR #7](https://github.com/guide1212-blip/ViLok/pull/7) |
 | Bounded tasks and returns | None approved | Internal Rust foundation only | Not exposed | #42 |
 | Structured failures | None approved | Internal Rust foundation only | Not exposed | #43 |

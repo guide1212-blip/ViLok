@@ -59,10 +59,10 @@ fn run_executes_first_class_yes_no_values_through_the_cli() {
     ));
     std::fs::write(
         &path,
-        "set age to 20\n\
-set ready to yes\n\
-set adult to age is at least 18\n\
-set allowed to ready and adult\n\
+        "set age as number to 20\n\
+set ready as boolean to yes\n\
+set adult as boolean to age is at least 18\n\
+set allowed as boolean to ready and adult\n\
 if allowed\n\
 show \"welcome\"\n\
 end if",
