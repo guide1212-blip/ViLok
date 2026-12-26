@@ -411,6 +411,103 @@ fn parse_part<'a>(
         Err("Expected a value before '-'. For a negative number, write -3 with no space.".into())
     } else if matches!(token, "+" | "*" | "/" | "with") {
         Err("Expected a value before the sign.".into())
+    } else if token == "absolute"
+        && parts.get(*pos..=*pos + 2) == Some(&["absolute", "value", "of"])
+    {
+        *pos += 3;
+        if *pos == parts.len() {
+            return Err(
+                "Add a number after 'absolute value of', like 'absolute value of price'.".into(),
+            );
+        }
+        let (value, kind) = parse_part(parts, pos, names, depth + 1)?;
+        if kind != Kind::Number {
+            return Err("Use 'absolute value of' with a number.".into());
+        }
+        Ok((Expression::Absolute(Box::new(value)), Kind::Number))
+    } else if token == "remainder" && parts.get(*pos + 1) == Some(&"of") {
+        *pos += 2;
+        if *pos == parts.len() {
+            return Err(
+                "Add a number after 'remainder of', like 'remainder of 10 divided by 3'.".into(),
+            );
+        }
+        let (left, left_kind) = parse_part(parts, pos, names, depth + 1)?;
+        if left_kind != Kind::Number {
+            return Err("Use numbers with 'remainder of ... divided by ...'.".into());
+        }
+        if parts.get(*pos..*pos + 2) != Some(&["divided", "by"]) {
+            return Err("Write 'remainder of 10 divided by 3'.".into());
+        }
+        *pos += 2;
+        if *pos == parts.len() {
+            return Err(
+                "Add a number after 'divided by', like 'remainder of 10 divided by 3'.".into(),
+            );
+        }
+        let (right, right_kind) = parse_part(parts, pos, names, depth + 1)?;
+        if right_kind != Kind::Number {
+            return Err("Use numbers with 'remainder of ... divided by ...'.".into());
+        }
+        Ok((
+            Expression::Remainder(Box::new(left), Box::new(right)),
+            Kind::Number,
+        ))
+    } else if matches!(token, "smaller" | "larger") && parts.get(*pos + 1) == Some(&"of") {
+        let smaller = token == "smaller";
+        *pos += 2;
+        let (left, left_kind) = parse_part(parts, pos, names, depth + 1)?;
+        if left_kind != Kind::Number {
+            return Err("Use numbers with 'smaller of' or 'larger of'.".into());
+        }
+        if parts.get(*pos) != Some(&",") {
+            return Err("Put a comma between the numbers, like 'smaller of price, 10'.".into());
+        }
+        *pos += 1;
+        if *pos == parts.len() {
+            return Err("Add a number after the comma, like 'smaller of price, 10'.".into());
+        }
+        let (right, right_kind) = parse_part(parts, pos, names, depth + 1)?;
+        if right_kind != Kind::Number {
+            return Err("Use numbers with 'smaller of' or 'larger of'.".into());
+        }
+        Ok((
+            if smaller {
+                Expression::Smaller(Box::new(left), Box::new(right))
+            } else {
+                Expression::Larger(Box::new(left), Box::new(right))
+            },
+            Kind::Number,
+        ))
+    } else if matches!(token, "number" | "text") && parts.get(*pos + 1) == Some(&"from") {
+        let convert_to_number = token == "number";
+        *pos += 2;
+        if *pos == parts.len() {
+            return Err(if convert_to_number {
+                "Add text after 'number from', like 'number from \"12.50\"'.".into()
+            } else {
+                "Add a number after 'text from', like 'text from price'.".into()
+            });
+        }
+        let (value, kind) = parse_part(parts, pos, names, depth + 1)?;
+        if convert_to_number && kind != Kind::Text {
+            return Err("'number from' needs text, like 'number from \"12.50\"'.".into());
+        }
+        if !convert_to_number && kind != Kind::Number {
+            return Err("'text from' needs a number, like 'text from price'.".into());
+        }
+        Ok((
+            if convert_to_number {
+                Expression::NumberFromText(Box::new(value))
+            } else {
+                Expression::TextFromNumber(Box::new(value))
+            },
+            if convert_to_number {
+                Kind::Number
+            } else {
+                Kind::Text
+            },
+        ))
     } else if token == "length" && parts.get(*pos + 1) == Some(&"of") {
         let Some([_, "of", name]) = parts.get(*pos..=*pos + 2) else {
             return Err("Write 'length of basket' to count a list's items.".into());
@@ -639,7 +736,7 @@ fn expression<'a>(parts: &[&'a str], names: &Names) -> Result<(Expression<'a>, K
     }
     if has_boolean_syntax(parts)? {
         return Ok((
-            Expression::Boolean(parse_condition(parts, names)?),
+            Expression::Boolean(Box::new(parse_condition(parts, names)?)),
             Kind::Boolean,
         ));
     }
@@ -662,7 +759,7 @@ fn grouped_expression<'a>(
 ) -> Result<(Expression<'a>, Kind), String> {
     if has_boolean_syntax(parts)? {
         return Ok((
-            Expression::Boolean(parse_condition(parts, names)?),
+            Expression::Boolean(Box::new(parse_condition(parts, names)?)),
             Kind::Boolean,
         ));
     }
@@ -729,46 +826,57 @@ fn parse_comparison<'a>(tokens: &[&'a str], names: &Names) -> Result<Comparison<
                 .into(),
         );
     }
-    let (left_tok, op, right_tok) = match tokens {
-        [left, "is", right] => (*left, ComparisonOp::Is, *right),
-        [left, "is", "not", right] => (*left, ComparisonOp::IsNot, *right),
-        [left, "is", "more", "than", right] => (*left, ComparisonOp::MoreThan, *right),
-        [left, "is", "less", "than", right] => (*left, ComparisonOp::LessThan, *right),
-        [left, "is", "at", "least", right] => (*left, ComparisonOp::AtLeast, *right),
-        [left, "is", "at", "most", right] => (*left, ComparisonOp::AtMost, *right),
-        _ => {
-            if let Some(last) = tokens.last() {
-                match *last {
-                    "is" => {
-                        return Err("Add a value after 'is', like 'if age is 18'.".into());
-                    }
-                    "not" if tokens.len() >= 3 && tokens[tokens.len() - 2] == "is" => {
-                        return Err("Add a value after 'is not', like 'if age is not 18'.".into());
-                    }
-                    "than" => {
-                        return Err(
-                            "Add a value after 'is more than' or 'is less than', like 'if age is more than 18'."
-                                .into(),
-                        );
-                    }
-                    "least" => {
-                        return Err(
-                            "Add a value after 'is at least', like 'if age is at least 18'.".into(),
-                        );
-                    }
-                    "most" => {
-                        return Err(
-                            "Add a value after 'is at most', like 'if age is at most 18'.".into(),
-                        );
-                    }
-                    _ => {}
+    let mut depth = 0usize;
+    let mut operator = None;
+    for (index, token) in tokens.iter().enumerate() {
+        match *token {
+            "(" => depth += 1,
+            ")" => depth -= 1,
+            "is" if depth == 0 => {
+                if operator.is_some() {
+                    return Err(
+                        "Compare two values in one check. Join checks with 'and' or 'or'.".into(),
+                    );
                 }
+                let (op, width) = match tokens.get(index + 1..) {
+                    Some(["not", ..]) => (ComparisonOp::IsNot, 2),
+                    Some(["more", "than", ..]) => (ComparisonOp::MoreThan, 3),
+                    Some(["less", "than", ..]) => (ComparisonOp::LessThan, 3),
+                    Some(["at", "least", ..]) => (ComparisonOp::AtLeast, 3),
+                    Some(["at", "most", ..]) => (ComparisonOp::AtMost, 3),
+                    _ => (ComparisonOp::Is, 1),
+                };
+                operator = Some((index, width, op));
             }
-            return Err("Try 'if age is 18' or 'if age is at least 18'.".into());
+            _ => {}
         }
+    }
+    let Some((index, width, op)) = operator else {
+        return Err("Try 'if age is 18' or 'if age is at least 18'.".into());
     };
-    let (left, left_kind) = term(left_tok, names)?;
-    let (right, right_kind) = term(right_tok, names)?;
+    let left_tokens = &tokens[..index];
+    let right_tokens = &tokens[index + width..];
+    if left_tokens.is_empty() {
+        return Err("Add a value before 'is', like 'if age is 18'.".into());
+    }
+    if right_tokens.is_empty() {
+        return Err(match op {
+            ComparisonOp::Is => "Add a value after 'is', like 'if age is 18'.".into(),
+            ComparisonOp::IsNot => "Add a value after 'is not', like 'if age is not 18'.".into(),
+            ComparisonOp::MoreThan | ComparisonOp::LessThan => {
+                "Add a value after 'is more than' or 'is less than', like 'if age is more than 18'."
+                    .into()
+            }
+            ComparisonOp::AtLeast => {
+                "Add a value after 'is at least', like 'if age is at least 18'.".into()
+            }
+            ComparisonOp::AtMost => {
+                "Add a value after 'is at most', like 'if age is at most 18'.".into()
+            }
+        });
+    }
+    let (left, left_kind) = expression(left_tokens, names)?;
+    let (right, right_kind) = expression(right_tokens, names)?;
     if left_kind != right_kind {
         return Err(format!(
             "This check compares {} with {}. Compare values of the same kind.",
@@ -797,7 +905,11 @@ fn parse_comparison<'a>(tokens: &[&'a str], names: &Names) -> Result<Comparison<
                 .into(),
         );
     }
-    Ok(Comparison { left, op, right })
+    Ok(Comparison {
+        left: Box::new(left),
+        op,
+        right: Box::new(right),
+    })
 }
 
 fn parse_condition<'a>(tokens: &[&'a str], names: &Names) -> Result<Condition<'a>, String> {
@@ -950,7 +1062,20 @@ fn near_miss(tokens: &[&str]) -> String {
 
 fn is_unquoted_phrase(parts: &[&str], names: &Names) -> bool {
     parts.len() > 1
-        && !matches!(parts.first().copied(), Some("list" | "length" | "item"))
+        && !matches!(
+            parts.first().copied(),
+            Some(
+                "list"
+                    | "length"
+                    | "item"
+                    | "absolute"
+                    | "remainder"
+                    | "smaller"
+                    | "larger"
+                    | "number"
+                    | "text"
+            )
+        )
         && parts.iter().all(|word| {
             !names.contains_key(word) && word.bytes().all(|byte| byte.is_ascii_alphabetic())
         })

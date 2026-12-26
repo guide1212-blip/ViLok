@@ -137,3 +137,14 @@ wording is suitable and whether the initial annotation set should include only
 scalars or also bounded lists and records. Optional values need their own
 representation and are not part of this draft. See
 [data-model.md](data-model.md#optional-scalar-type-declarations-open-proposal).
+
+### Numeric helper operations (open)
+
+A draft proposes `remainder of a divided by b`, `absolute value of a`,
+`smaller of a, b`, `larger of a, b`, `number from text` and `text from number`.
+It uses exact decimal arithmetic, keeps the remainder sign from the left
+operand, trims spaces when parsing numeric text, and permits full numeric
+expressions in comparisons. The runtime conversion input is capped at 64 bytes
+to bound repeat-loop work; decide whether these forms and edge cases are
+appropriate before adding them to the stable specification. See
+[arithmetic.md](arithmetic.md#numeric-helper-syntax-open-proposal).

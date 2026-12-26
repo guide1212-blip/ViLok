@@ -75,11 +75,17 @@ enum Expression<'a> {
     Single(Term<'a>),
     Chain(Sign, Vec<Expression<'a>>),
     Round(Box<Expression<'a>>, u32),
-    Boolean(Condition<'a>),
+    Boolean(Box<Condition<'a>>),
     List(Vec<Term<'a>>),
     ListLength(&'a str),
     ListItem(&'a str, Term<'a>),
     RecordField(&'a str, &'a str),
+    Absolute(Box<Expression<'a>>),
+    Remainder(Box<Expression<'a>>, Box<Expression<'a>>),
+    Smaller(Box<Expression<'a>>, Box<Expression<'a>>),
+    Larger(Box<Expression<'a>>, Box<Expression<'a>>),
+    NumberFromText(Box<Expression<'a>>),
+    TextFromNumber(Box<Expression<'a>>),
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -93,9 +99,9 @@ enum ComparisonOp {
 }
 
 struct Comparison<'a> {
-    left: Term<'a>,
+    left: Box<Expression<'a>>,
     op: ComparisonOp,
-    right: Term<'a>,
+    right: Box<Expression<'a>>,
 }
 
 enum Condition<'a> {
@@ -153,9 +159,31 @@ impl Term<'_> {
 fn decimal_error(error: DecimalError) -> &'static str {
     match error {
         DecimalError::DivisionByZero => "You cannot divide by zero.",
+        DecimalError::RemainderByZero => "You cannot find a remainder after dividing by zero.",
         DecimalError::ResultTooLarge | DecimalError::LiteralTooLarge => "The result is too large.",
         DecimalError::ResultTooSmall | DecimalError::LiteralTooSmall => "The result is too small.",
         _ => "The number is not in the supported range.",
+    }
+}
+
+fn number_from_text_error(error: DecimalError) -> String {
+    match error {
+        DecimalError::Empty | DecimalError::InvalidFormat => {
+            "This text is not a supported number. Write it like \"12\" or \"2.50\".".into()
+        }
+        DecimalError::ExponentNotSupported => {
+            "Write the full number instead of exponent notation, like 2500.".into()
+        }
+        DecimalError::TooManyFractionDigits => {
+            "This number has more than 18 decimal places.".into()
+        }
+        DecimalError::LiteralTooLarge => {
+            "This number is too large. Numbers stay below 9223372036854775808.".into()
+        }
+        DecimalError::LiteralTooSmall => {
+            "This number is too small. The smallest number is -9223372036854775808.".into()
+        }
+        _ => decimal_error(error).to_string(),
     }
 }
 
@@ -178,7 +206,11 @@ impl Expression<'_> {
     ) -> Result<Value, String> {
         match self {
             Self::Single(term) => Ok(term.get(values)),
-            Self::Boolean(condition) => Ok(Value::Boolean(condition.evaluate(values))),
+            Self::Boolean(condition) => Ok(Value::Boolean(condition.evaluate(
+                values,
+                value_limit,
+                list_budget,
+            )?)),
             Self::Round(expression, places) => {
                 let Value::Number(number) =
                     expression.evaluate(values, value_limit, list_budget)?
@@ -259,6 +291,64 @@ impl Expression<'_> {
                     .ok_or_else(|| {
                         format!("This record does not have a field named '{field_name}'.")
                     })
+            }
+            Self::Absolute(expression) => {
+                let Value::Number(number) =
+                    expression.evaluate(values, value_limit, list_budget)?
+                else {
+                    unreachable!("check requires a number here")
+                };
+                number
+                    .checked_abs()
+                    .map(Value::Number)
+                    .map_err(|error| decimal_error(error).to_string())
+            }
+            Self::Remainder(left, right) => {
+                let Value::Number(left) = left.evaluate(values, value_limit, list_budget)? else {
+                    unreachable!("check requires a number here")
+                };
+                let Value::Number(right) = right.evaluate(values, value_limit, list_budget)? else {
+                    unreachable!("check requires a number here")
+                };
+                left.checked_rem(right)
+                    .map(Value::Number)
+                    .map_err(|error| decimal_error(error).to_string())
+            }
+            Self::Smaller(left, right) | Self::Larger(left, right) => {
+                let Value::Number(left) = left.evaluate(values, value_limit, list_budget)? else {
+                    unreachable!("check requires a number here")
+                };
+                let Value::Number(right) = right.evaluate(values, value_limit, list_budget)? else {
+                    unreachable!("check requires a number here")
+                };
+                let choose_left = match self {
+                    Self::Smaller(_, _) => left <= right,
+                    Self::Larger(_, _) => left >= right,
+                    _ => unreachable!(),
+                };
+                Ok(Value::Number(if choose_left { left } else { right }))
+            }
+            Self::NumberFromText(expression) => {
+                let Value::Text(text) = expression.evaluate(values, value_limit, list_budget)?
+                else {
+                    unreachable!("check requires text here")
+                };
+                if text.len() > MAX_NUMBER_TEXT_BYTES {
+                    return Err(
+                        "This text is too long to convert. Keep it to 64 bytes or fewer.".into(),
+                    );
+                }
+                Decimal::parse(text.trim())
+                    .map(Value::Number)
+                    .map_err(number_from_text_error)
+            }
+            Self::TextFromNumber(expression) => {
+                let Value::Number(number) =
+                    expression.evaluate(values, value_limit, list_budget)?
+                else {
+                    unreachable!("check requires a number here")
+                };
+                Ok(Value::Text(number.to_string().into()))
             }
         }
     }
@@ -343,10 +433,15 @@ fn record_value_mut<'a>(values: &'a mut Values<'_>, name: &str) -> &'a mut Rc<Re
 }
 
 impl Comparison<'_> {
-    fn evaluate(&self, values: &Values) -> bool {
-        let left = self.left.get(values);
-        let right = self.right.get(values);
-        match self.op {
+    fn evaluate(
+        &self,
+        values: &Values,
+        value_limit: usize,
+        list_budget: &RunBudget,
+    ) -> Result<bool, String> {
+        let left = self.left.evaluate(values, value_limit, list_budget)?;
+        let right = self.right.evaluate(values, value_limit, list_budget)?;
+        Ok(match self.op {
             ComparisonOp::Is => left == right,
             ComparisonOp::IsNot => left != right,
             ComparisonOp::MoreThan => match (left, right) {
@@ -365,18 +460,37 @@ impl Comparison<'_> {
                 (Value::Number(a), Value::Number(b)) => a <= b,
                 _ => unreachable!("check requires numbers here"),
             },
-        }
+        })
     }
 }
 
 impl Condition<'_> {
-    fn evaluate(&self, values: &Values) -> bool {
+    fn evaluate(
+        &self,
+        values: &Values,
+        value_limit: usize,
+        list_budget: &RunBudget,
+    ) -> Result<bool, String> {
         match self {
-            Self::Check(comparison) => comparison.evaluate(values),
-            Self::Value(term) => matches!(term.get(values), Value::Boolean(true)),
-            Self::Not(condition) => !condition.evaluate(values),
-            Self::All(conditions) => conditions.iter().all(|item| item.evaluate(values)),
-            Self::Any(conditions) => conditions.iter().any(|item| item.evaluate(values)),
+            Self::Check(comparison) => comparison.evaluate(values, value_limit, list_budget),
+            Self::Value(term) => Ok(matches!(term.get(values), Value::Boolean(true))),
+            Self::Not(condition) => Ok(!condition.evaluate(values, value_limit, list_budget)?),
+            Self::All(conditions) => {
+                for condition in conditions {
+                    if !condition.evaluate(values, value_limit, list_budget)? {
+                        return Ok(false);
+                    }
+                }
+                Ok(true)
+            }
+            Self::Any(conditions) => {
+                for condition in conditions {
+                    if condition.evaluate(values, value_limit, list_budget)? {
+                        return Ok(true);
+                    }
+                }
+                Ok(false)
+            }
         }
     }
 }
@@ -393,6 +507,7 @@ struct Run<'a, 'io> {
 }
 
 const WRITE_ERROR: &str = "Could not show the result. Check that your terminal is open.";
+const MAX_NUMBER_TEXT_BYTES: usize = 64;
 
 impl<'a> Run<'a, '_> {
     fn write_error(&self) -> String {
@@ -581,7 +696,9 @@ impl<'a> Run<'a, '_> {
                         .map_err(|error| fail(&error.to_string()))?;
                 }
                 Action::If(condition, yes, no) => {
-                    let matched = condition.evaluate(&self.values);
+                    let matched = condition
+                        .evaluate(&self.values, self.value_limit, &self.list_budget)
+                        .map_err(|why| fail(&why))?;
                     self.block(if matched { yes } else { no })?;
                 }
                 Action::Repeat(times, body) => {

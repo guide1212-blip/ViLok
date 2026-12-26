@@ -1,6 +1,6 @@
 # Exact decimals: options, measurements and open choices
 
-**Status: proposal plus an experimental internal module.** Sajid approved the decimal arithmetic rules for a release after 0.3 in [decisions.md](../decisions.md#decimal-arithmetic). The storage range, maximum scale, display of trailing zeros, rounding-expression placement and dependency choice are still open. The new module in [`src/decimal.rs`](../../src/decimal.rs) and its tests do **not** change the parser, checker, runner, WebAssembly exports, terminal commands or active language syntax. The branch began from `b421f2d067c41e7827656237b82b6ff71c5be111` and is rebased onto `0d7de21`, current `origin/main` at review time, so the host-budget and permission modules merged there remain intact. Nothing in this document is decided unless it is recorded in [decisions.md](../decisions.md).
+**Status: active source integration plus open implementation choices.** Sajid approved the decimal arithmetic rules for a release after 0.3 in [decisions.md](../decisions.md#decimal-arithmetic). The parser and runner support exact decimal literals, arithmetic, division, number input and explicit rounding. The storage range, maximum scale, display of trailing zeros, rounding-expression placement and dependency choice remain open. The shared core is [`src/decimal.rs`](../../src/decimal.rs). Nothing in this document is decided unless it is recorded in [decisions.md](../decisions.md).
 
 ## Approved rules this module implements
 
@@ -9,9 +9,11 @@
 - `round x to 2 places` for explicit rounding; ties round away from zero.
 - Division by zero stops before changing the target or running later steps. No binary floating point. `1`, `1.0` and `1.00` are equal. Exact values beyond ten places are preserved by literals and by operations other than division.
 
-## What the experimental module provides
+## What the decimal core provides
 
-The module is behind the library's internal Rust API (`pub mod decimal`); no ViLok program can reach it yet. It uses a checked native Rust representation with no dependency, no `unsafe`, no binary floating point, no recursion and no attacker-controlled allocation.
+The interpreter uses a checked native Rust representation with no dependency,
+no `unsafe`, no binary floating point, no recursion and no attacker-controlled
+allocation.
 
 | Detail | Provisional implementation |
 | --- | --- |
@@ -27,27 +29,36 @@ The module is behind the library's internal Rust API (`pub mod decimal`); no ViL
 | Errors | Plain-English static messages for empty input, format, exponent notation, too many places, out-of-range literals/results, zero divisor and invalid rounding places; wording is provisional until Sajid approves integration wording |
 | Input bounds | Parsing scans the supplied slice once, rejects a too-large integer as soon as it passes the bound, rejects more than 18 significant fractional digits without allocating, and accepts arbitrarily long leading or trailing zeros in linear time |
 
-The module has 15 passing tests, including 24 fixed operation vectors generated with Python's `decimal` module (fixed seed `20261226`, 80-digit precision, `ROUND_HALF_UP` for division ties) as an independent oracle. It also has a deterministic 500-case property test that checks commutativity, subtraction reversal, exact distributivity and associativity on generated values, comparison sign against subtraction, rounding error at most half a unit and ties away from zero by sign symmetry, division error at most half of `10^-10` times the divisor's magnitude, round-trip parsing, and no negative zero. Oversized inputs up to 100,000 digits are rejected without panicking, or normalized when they are only zeros.
+The decimal core has fixed operation vectors generated with Python's `decimal`
+module (fixed seed `20261226`, 80-digit precision, `ROUND_HALF_UP` for division
+ties) as an independent oracle. It also has a deterministic 500-case property
+test that checks commutativity, subtraction reversal, exact distributivity and
+associativity on generated values, comparison sign against subtraction,
+rounding error at most half a unit and ties away from zero by sign symmetry,
+division error at most half of `10^-10` times the divisor's magnitude,
+round-trip parsing, and no negative zero. Oversized inputs up to 100,000 digits
+are rejected without panicking, or normalized when they are only zeros.
 
 ### Required cases covered by internal tests
 
-| Case | Internal evidence today | Active CLI evidence today |
+| Case | Core evidence today | Active source evidence today |
 | --- | --- | --- |
-| `0.1 + 0.2` is exactly `0.3` | yes | not exposed yet |
-| `7 / 2` is `3.5`, `2 / 3` repeating, `-2 / 3` negative | yes | not exposed yet |
-| `1.005` and `-1.005` to 2 places | yes | not exposed yet |
-| Zero divisor, including a value that becomes zero | yes | not exposed yet |
-| Division by negative values, exact and repeating quotients | yes | not exposed yet |
-| Scale extremes, oversized literal, overflow/underflow | yes | existing whole-number overflow CLI tests still pass |
-| Negative zero and trailing-zero comparisons | yes | `1` vs `1.0` not exposed yet |
-| Nested brackets, mixed operators, repeated arithmetic | property tests for repeated arithmetic; existing integer CLI cases for brackets and mixed operators | decimal CLI cases not exposed yet |
-| Wrong number input, retry, end of input | existing whole-number behavior unchanged | decimal input not exposed yet |
-| Failed assignment leaves target unchanged and keeps prior output | module leaves inputs unchanged; existing engine CLI tests pass | decimal CLI case not exposed yet |
-| Checker errors before steps | existing behavior unchanged | decimal literal case not exposed yet |
-| Unicode around invalid numeric input | non-ASCII digits rejected as format errors | not exposed yet |
-| Existing integer programs | module is unused by the engine | **72/72** existing acceptance checks pass |
+| `0.1 + 0.2` is exactly `0.3` | yes | yes |
+| `7 / 2` is `3.5`, `2 / 3` repeating, `-2 / 3` negative | yes | yes |
+| `1.005` and `-1.005` to 2 places | yes | yes |
+| Zero divisor, including a value that becomes zero | yes | yes |
+| Division by negative values, exact and repeating quotients | yes | yes |
+| Scale extremes, oversized literal, overflow/underflow | yes | yes |
+| Negative zero and trailing-zero comparisons | yes | yes |
+| Nested brackets, mixed operators, repeated arithmetic | property tests for repeated arithmetic; existing integer CLI cases for brackets and mixed operators | decimal source and CLI examples are exercised |
+| Wrong number input, retry, end of input | existing whole-number behavior unchanged | decimal answers use the same checked parser and retry loop |
+| Failed assignment leaves target unchanged and keeps prior output | checked operations return before the target is updated | source evaluation assigns only after success |
+| Checker errors before steps | existing behavior unchanged | decimal literals are parsed before execution |
+| Unicode around invalid numeric input | non-ASCII digits rejected as format errors | source parser uses the same checked decimal parser |
+| Existing integer programs | source integration retains the old whole-number range | 71/72 in the historical 0.3 suite; its lone failure expects division to remain unavailable, which changed after decimal support merged |
 
-New black-box CLI decimal examples cannot be added honestly until the grammar choices below are approved; adding them now would expose unapproved syntax.
+The numeric helper forms proposed below remain outside the approved guide and
+specification until their wording and edge-case behavior are reviewed.
 
 ## Options compared
 
@@ -173,7 +184,9 @@ Windows was verified locally. macOS and Linux were not run locally and rely on t
 
 ## Limitations and risks
 
-- The module is not reachable from ViLok programs; no user-visible behavior changes in this proposal.
+- The implemented source slice does not include the proposed remainder,
+  absolute-value, min/max or number/text conversions described in
+  [arithmetic.md](arithmetic.md#numeric-helper-syntax-open-proposal).
 - Final error wording, range, scale, display and rounding syntax are not approved yet.
 - The 256-bit fallback and exact division are exercised by fixed vectors, boundary tests and deterministic property tests, but not yet by long-running fuzzing or a formal audit. Adopting the native module means keeping that coverage strong.
 - Timings come from one Windows machine with background load; macOS and Linux behavior relies on CI once wired. The earlier benchmark notes live in [the 0.3 evaluation](../benchmarks/vilok-0.3-patch-evaluation/README.md).
