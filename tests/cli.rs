@@ -79,6 +79,38 @@ end if",
 }
 
 #[test]
+fn run_executes_numeric_helpers_and_expression_checks_through_the_cli() {
+    let path = std::env::temp_dir().join(format!(
+        "vilok-numeric-helpers-{}-{}.vilok",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::write(
+        &path,
+        "set price to number from \"19.99\"\n\
+set tax to 0.075\n\
+set total to price + (price * tax)\n\
+if total is more than 20\n\
+show text from total\n\
+end if\n\
+show remainder of 10 divided by 3\n\
+show smaller of price, 20",
+    )
+    .unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_vilok"))
+        .arg("run")
+        .arg(&path)
+        .output()
+        .unwrap();
+    std::fs::remove_file(path).unwrap();
+    assert!(output.status.success());
+    assert_eq!(output.stdout, b"21.48925\n1\n19.99\n");
+}
+
+#[test]
 fn bad_arguments_and_missing_files_fail() {
     for args in [
         vec![],
