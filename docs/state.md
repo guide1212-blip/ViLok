@@ -34,7 +34,8 @@ Use the [ViLok board](https://github.com/users/sazid63/projects/2/views/1) and l
 - A candidate for explicit `text`, `number` and `boolean` annotations is on
   `work/explicit-types-draft`. Inference remains the default; the annotation
   wording and whether to extend it to collections need maintainer approval.
-  The guide and specification do not present it as supported syntax.
+  The guide and specification do not present it as supported syntax. See
+  [Draft PR #7](https://github.com/guide1212-blip/ViLok/pull/7).
 
 - The bounded record foundation from PR #44 is still experimental. PR #52
   connected fixed-schema records to the parser and runner with proposed
@@ -83,6 +84,6 @@ The number range, lowercase name rules, list caps, depth of 32 blocks and 32 bra
 | Bounded records | Proposal: `set product to record`, `field of product`, `set field of product to value` | Experimental source integration in main; syntax not approved | Shared Rust engine; native and WASM builds pass | [sazid63/ViLok#52](https://github.com/sazid63/ViLok/pull/52) |
 | List iteration | Proposal: `for each name in list`, `end for` | Implemented on draft branch; syntax and mutation rules not approved | Shared Rust engine; native tests and WASM/browser builds pass | [Draft PR #4](https://github.com/guide1212-blip/ViLok/pull/4), stacked on record PR #3 |
 | Yes/no values and expressions | Proposal: `yes`/`no`, `not`, `and`, `or` | Implemented on draft branch; literal spelling, bare checks and container scope remain open | Shared Rust engine; native/WASM validation passes | [Draft PR #6](https://github.com/guide1212-blip/ViLok/pull/6), stacked on PR #4 |
-| Explicit scalar types | Proposal: `set name as text/number/boolean to value` | Implemented on draft branch; optional annotation scope remains open | Shared Rust engine; native/WASM validation passes | Draft branch `work/explicit-types-draft` |
+| Explicit scalar types | Proposal: `set name as text/number/boolean to value` | Implemented on draft branch; optional annotation scope remains open | Shared Rust engine; native/WASM validation passes | [Draft PR #7](https://github.com/guide1212-blip/ViLok/pull/7) |
 | Bounded tasks and returns | None approved | Internal Rust foundation only | Not exposed | #42 |
 | Structured failures | None approved | Internal Rust foundation only | Not exposed | #43 |
