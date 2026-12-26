@@ -1549,12 +1549,18 @@ impl<'a> Parser<'a> {
                     }
                     Action::If(cond, yes, no)
                 }
-                ["repeat", count, "times"] => {
-                    let (times, kind) = term(count, names)?;
+                ["repeat", parts @ ..] if parts.last() == Some(&"times") => {
+                    if parts.len() == 1 {
+                        return Err(
+                            "Add a whole-number count before 'times', like 'repeat 3 times'."
+                                .into(),
+                        );
+                    }
+                    let (times, kind) = expression(&parts[..parts.len() - 1], names)?;
                     if kind != Kind::Number {
                         return Err("Use a whole number, like 'repeat 3 times'.".into());
                     }
-                    if let Term::Literal(Value::Number(number)) = times
+                    if let Expression::Single(Term::Literal(Value::Number(number))) = &times
                         && !number.is_whole()
                     {
                         return Err("Use a whole number, like 'repeat 3 times'.".into());
