@@ -58,6 +58,6 @@ The number range, lowercase name rules, list caps, depth of 32 blocks and 32 bra
 | Feature | Syntax | Normal interpreter | Native/WASM | PR |
 | --- | --- | --- | --- | --- |
 | Bounded lists: literal, length, read, append, remove, replace | `list of`, `length of`, `item N of`, `add`, `remove item N`, `replace item N` | Implemented | Shared Rust engine; native and WASM | [sazid63/ViLok#51](https://github.com/sazid63/ViLok/pull/51) |
-| Bounded records | Draft: `set product to record`, `field of product`, `set field of product to value` | Implemented on draft branch; not approved | Shared Rust engine; native and WASM builds pass | Draft PR |
+| Bounded records | Draft: `set product to record`, `field of product`, `set field of product to value` | Implemented on draft branch; not approved | Shared Rust engine; native and WASM builds pass | [Draft PR #3](https://github.com/guide1212-blip/ViLok/pull/3) |
 | Bounded tasks and returns | None approved | Internal Rust foundation only | Not exposed | #42 |
 | Structured failures | None approved | Internal Rust foundation only | Not exposed | #43 |
