@@ -72,6 +72,14 @@ The initial syntax is recorded in [decisions.md](../decisions.md#bounded-list-so
 
 Still open: typed empty-list construction, `for each` wording and scope, and whether a future loop may mutate the list it reads. The experimental module supports more operations than the source language currently exposes.
 
+A draft interpreter implementation proposes `for each score in scores` as the
+block opener and `end for` as its closer. The item name is new and local to
+the loop body, and the source list cannot be reassigned or changed while it is
+being read. See the
+[bounded-lists proposal](bounded-lists.md#draft-for-each-source-proposal) for
+the full candidate rules and the snapshot-iteration alternative. None of these
+choices is approved yet.
+
 ### 11. Handling a failure
 
 - **Recommended:** `try` ... `otherwise` ... `end try`, with `otherwise` required. Example in [error handling](error-handling.md).
@@ -105,3 +113,27 @@ Still open: typed empty-list construction, `for each` wording and scope, and whe
 - **Build:** High. Needs a GUI library, which is yours to choose.
 
 Next after these: task wording (`task`, `using`, `give back`, `do`) and the yes/no values.
+
+### Yes/no values and expressions (open)
+
+A draft branch connects scalar yes/no values and boolean expressions to
+assignments, comparisons, `if`, lists and records. It uses the data-model
+proposal's `yes`/`no` spelling; `true`/`false` is an alternative. Before
+stabilizing the syntax, decide:
+
+- Should the literals be `yes`/`no` or `true`/`false`?
+- Should `if ready` be accepted, or should a check require `if ready is yes`?
+- Should yes/no items be allowed in lists and fields, or only as standalone values?
+
+The draft keeps the approved rule that one expression cannot mix `and` and
+`or`, and short-circuits both operators. See
+[data-model.md](data-model.md#yes-no-values-and-expressions-open-proposal).
+
+### Explicit scalar type declarations (open)
+
+A separate draft proposes `set name as text|number|boolean to value` as an
+optional check while keeping inference as the default. Decide whether this
+wording is suitable and whether the initial annotation set should include only
+scalars or also bounded lists and records. Optional values need their own
+representation and are not part of this draft. See
+[data-model.md](data-model.md#optional-scalar-type-declarations-open-proposal).

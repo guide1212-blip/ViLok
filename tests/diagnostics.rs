@@ -91,7 +91,10 @@ fn actionable_errors_distinguish_missing_words_and_values() {
             "ask for a number as\n",
             "Add a name after 'as', like 'ask for a number as age'.",
         ),
-        ("if age\n", "Write 'is' and a value, like 'if age is 18'."),
+        (
+            "if age\n",
+            "Set 'age' to yes or no first, or compare it like 'if age is 18'.",
+        ),
         (
             "if age is\n",
             "Add a value after 'is', like 'if age is 18'.",
@@ -157,7 +160,7 @@ fn otherwise_errors_point_to_the_unexpected_word_and_show_a_valid_context() {
     check_error(
         b"otherwise\n",
         1,
-        "Check the matching 'if' or 'repeat' above this line. Use 'otherwise' inside an 'if', like 'if age is 18'.",
+        "Check the matching 'if', 'repeat' or 'for each' above this line. Use 'otherwise' inside an 'if', like 'if age is 18'.",
     );
     check_error(
         b"if 1 is 1\nshow \"yes\"\notherwise\nshow \"no\"\notherwise\nend if\n",

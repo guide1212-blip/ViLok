@@ -7,6 +7,8 @@ checker accept literals, length, one-based indexing, append, remove-by-index
 and replace-by-index. The runner uses the bounded list core. Empty lists,
 insertion, equality and iteration remain proposals. The implementation uses
 the existing exact-decimal module and adds no dependency or host capability.
+The separate `work/boolean-values-draft` proposal extends source lists to
+yes/no items; that extension is not approved.
 
 ## Active source syntax
 
@@ -43,7 +45,7 @@ dependency and no file, shell, network, secret or FFI capability.
 | Detail | Provisional implementation |
 | --- | --- |
 | Container | One `Vec<T>` per list, `T: ListItem` (clonable, comparable, displayable, budgetable) |
-| Element kinds | Text (`Rc<str>`), whole number (`i64`) and exact decimal (`crate::decimal::Decimal`); `ListElement` bundles them. A list records the kind of its first item and refuses a second kind before any mutation |
+| Element kinds | Text (`Rc<str>`), whole number (`i64`), exact decimal (`crate::decimal::Decimal`) and draft yes/no values; `ListElement` bundles them. A list records the kind of its first item and refuses a second kind before any mutation |
 | Nested lists | Not allowed; `Vec` does not implement `ListItem`, so a list cannot hold a list |
 | Empty lists | Supported internally; `len` is 0, display is the empty string; source syntax is still undecided |
 | Duplicates | Allowed; `remove` takes the first match; the kind rule is per item value, not per position |
@@ -145,8 +147,41 @@ These numbers are printed by the ignored test `allocator_and_layout_assertions` 
 
 The initial syntax and rules are decided. Still open: a source form for empty
 lists; `for each` wording, variable scope and mutation behavior; list equality;
-and whether the provisional list/run caps should change. Until then, source
-programs cannot create an empty list, loop over a list, or compare lists.
+and whether the provisional list/run caps should change. Empty-list creation
+and list comparison are unavailable. Iteration exists only as the unapproved
+draft below.
+
+### Draft `for each` source proposal
+
+This syntax is implemented on a draft branch for maintainer review. It is not
+part of the approved language or the one-page guide:
+
+```text
+for each score in scores
+    show score
+end for
+```
+
+The draft checker and runner use these proposed rules:
+
+- Visit the existing list's items in insertion order. If earlier commands
+  have removed every item, the loop runs zero times.
+- The item name must be new at the loop line and is available only inside its
+  body. It holds a scalar copy of the current item; changing that name does
+  not change the list.
+- While a loop is active, its source list cannot be reassigned, appended to,
+  shortened or changed. This also applies inside nested choices and loops.
+  Other lists may be changed.
+- A loop reads the list value it started with and does not make a snapshot.
+  Each visit charges the shared list-iteration budget; statements in the body
+  also charge the normal execution budget.
+
+The main alternative is snapshot iteration, which would allow changing the
+source list but would copy its items and require a separate memory-accounting
+rule. Another scope choice is to let the item name reuse an existing variable,
+which would require deciding whether its previous value is restored or left
+as the final item. The spelling, item-name scope, and mutation rule remain
+open; this implementation is a proposal, not a decision.
 
 ## Runnable beginner example
 
@@ -184,7 +219,8 @@ The maintained executable sample is
 | Parser and check-time type validation for the approved syntax | yes | `src/engine/parser.rs` |
 | Runner, terminal and WebAssembly exposure | yes, through the shared interpreter | `src/engine.rs`, `src/wasm.rs` |
 | Runnable example and guide | yes | `examples/list-basics.vilok`, `docs/guide.md` |
-| List iteration and empty-list syntax | no, awaiting a separate decision | — |
+| Candidate `for each name in list` parser, checker and runner | yes, on a draft branch; not approved | `src/engine/parser.rs`, `src/engine.rs` |
+| Approved list iteration and empty-list syntax | no, awaiting a separate decision | — |
 | List/run caps | current bounded-core defaults; still provisional | `src/list.rs` |
 
 ## Core verification record

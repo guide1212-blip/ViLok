@@ -141,6 +141,15 @@ pub enum ListError {
     OutOfMemory,
 }
 
+/// A list-iteration failure from either the shared step budget or the visitor.
+#[derive(Debug, PartialEq, Eq)]
+pub enum IterationError<E> {
+    /// The run has reached its list-iteration limit.
+    Budget(ListError),
+    /// The visitor stopped the iteration with its own error.
+    Visit(E),
+}
+
 impl fmt::Display for ListError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -206,6 +215,8 @@ pub enum ElementKind {
     Number,
     /// An exact decimal from the experimental core.
     Decimal,
+    /// A yes/no value.
+    Boolean,
 }
 
 impl ElementKind {
@@ -216,6 +227,7 @@ impl ElementKind {
             Self::Text => "text",
             Self::Number => "numbers",
             Self::Decimal => "decimals",
+            Self::Boolean => "yes or no",
         }
     }
 }
@@ -290,8 +302,8 @@ impl ListItem for Decimal {
 
 /// The scalar element type stored by source-language lists.
 ///
-/// It covers the active text and whole-number kinds and the experimental
-/// exact decimal kind. Lists cannot hold other lists.
+/// It covers text, numbers, yes/no values and the experimental exact decimal
+/// kind. Lists cannot hold other lists.
 #[derive(Clone, Debug, Eq)]
 pub enum ListElement {
     /// Text, case- and space-sensitive like existing text values.
@@ -300,6 +312,8 @@ pub enum ListElement {
     Number(i64),
     /// An exact decimal from the experimental core.
     Decimal(Decimal),
+    /// A yes/no value.
+    Boolean(bool),
 }
 
 impl ListElement {
@@ -329,12 +343,18 @@ impl ListElement {
         Self::Decimal(value)
     }
 
+    /// Creates a yes/no item.
+    #[must_use]
+    pub const fn boolean(value: bool) -> Self {
+        Self::Boolean(value)
+    }
+
     /// The stored text when this is a text item.
     #[must_use]
     pub fn as_text(&self) -> Option<&str> {
         match self {
             Self::Text(text) => Some(text),
-            Self::Number(_) | Self::Decimal(_) => None,
+            Self::Number(_) | Self::Decimal(_) | Self::Boolean(_) => None,
         }
     }
 
@@ -343,7 +363,7 @@ impl ListElement {
     pub fn as_number(&self) -> Option<i64> {
         match self {
             Self::Number(number) => Some(*number),
-            Self::Text(_) | Self::Decimal(_) => None,
+            Self::Text(_) | Self::Decimal(_) | Self::Boolean(_) => None,
         }
     }
 
@@ -352,7 +372,16 @@ impl ListElement {
     pub fn as_decimal(&self) -> Option<Decimal> {
         match self {
             Self::Decimal(decimal) => Some(*decimal),
-            Self::Text(_) | Self::Number(_) => None,
+            Self::Text(_) | Self::Number(_) | Self::Boolean(_) => None,
+        }
+    }
+
+    /// The stored yes/no value when this is one.
+    #[must_use]
+    pub const fn as_boolean(&self) -> Option<bool> {
+        match self {
+            Self::Boolean(value) => Some(*value),
+            Self::Text(_) | Self::Number(_) | Self::Decimal(_) => None,
         }
     }
 }
@@ -361,7 +390,7 @@ impl ListItem for ListElement {
     fn text_bytes(&self) -> usize {
         match self {
             Self::Text(text) => text.len(),
-            Self::Number(_) | Self::Decimal(_) => 0,
+            Self::Number(_) | Self::Decimal(_) | Self::Boolean(_) => 0,
         }
     }
 
@@ -370,13 +399,14 @@ impl ListItem for ListElement {
             Self::Text(_) => ElementKind::Text,
             Self::Number(_) => ElementKind::Number,
             Self::Decimal(_) => ElementKind::Decimal,
+            Self::Boolean(_) => ElementKind::Boolean,
         })
     }
 
     fn is_storable(&self) -> bool {
         match self {
             Self::Text(text) => !text.chars().any(char::is_control),
-            Self::Number(_) | Self::Decimal(_) => true,
+            Self::Number(_) | Self::Decimal(_) | Self::Boolean(_) => true,
         }
     }
 }
@@ -387,6 +417,7 @@ impl fmt::Display for ListElement {
             Self::Text(text) => formatter.write_str(text),
             Self::Number(number) => write!(formatter, "{number}"),
             Self::Decimal(decimal) => write!(formatter, "{decimal}"),
+            Self::Boolean(value) => formatter.write_str(if *value { "yes" } else { "no" }),
         }
     }
 }
@@ -397,6 +428,7 @@ impl PartialEq for ListElement {
             (Self::Text(left), Self::Text(right)) => left == right,
             (Self::Number(left), Self::Number(right)) => left == right,
             (Self::Decimal(left), Self::Decimal(right)) => left == right,
+            (Self::Boolean(left), Self::Boolean(right)) => left == right,
             _ => false,
         }
     }
@@ -416,6 +448,10 @@ impl Hash for ListElement {
             Self::Decimal(decimal) => {
                 hasher.write_u8(2);
                 decimal.hash(hasher);
+            }
+            Self::Boolean(value) => {
+                hasher.write_u8(3);
+                value.hash(hasher);
             }
         }
     }
@@ -781,13 +817,24 @@ impl<T: ListItem> List<T> {
     /// to the end or was cut short by the step budget.
     pub fn for_each(
         &self,
-        mut visit: impl FnMut(&T) -> Result<(), ListError>,
+        visit: impl FnMut(&T) -> Result<(), ListError>,
     ) -> Result<(), ListError> {
+        self.try_for_each(visit).map_err(|error| match error {
+            IterationError::Budget(error) | IterationError::Visit(error) => error,
+        })
+    }
+
+    /// Visits each item with a fallible visitor and distinguishes visitor
+    /// failures from the shared iteration budget.
+    pub fn try_for_each<E>(
+        &self,
+        mut visit: impl FnMut(&T) -> Result<(), E>,
+    ) -> Result<(), IterationError<E>> {
         for item in &self.elements {
             // Charged before the visit, and never held across it, so a visit
             // that changes another list cannot hit a borrow panic.
-            self.budget.charge_step()?;
-            visit(item)?;
+            self.budget.charge_step().map_err(IterationError::Budget)?;
+            visit(item).map_err(IterationError::Visit)?;
         }
         Ok(())
     }

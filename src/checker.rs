@@ -44,6 +44,7 @@ impl fmt::Display for ValueKind {
             Self::List(ElementKind::Text) => formatter.write_str("a list of text"),
             Self::List(ElementKind::Number) => formatter.write_str("a list of whole numbers"),
             Self::List(ElementKind::Decimal) => formatter.write_str("a list of decimal numbers"),
+            Self::List(ElementKind::Boolean) => formatter.write_str("a list of yes/no values"),
             Self::Record(RecordTypeId(id)) => write!(formatter, "record layout {id}"),
         }
     }

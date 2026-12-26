@@ -2,7 +2,7 @@ mod parser;
 
 use crate::budget::{self, AnswerError, AnswerReader, Budgets, LimitedWriter};
 use crate::decimal::{Decimal, DecimalError};
-use crate::list::{ElementKind, List, ListElement, ListLimits, RunBudget};
+use crate::list::{ElementKind, IterationError, List, ListElement, ListLimits, RunBudget};
 use crate::record::{FieldSpec, Record, RecordLimits, RecordRunBudget, RecordSchema, RecordValue};
 
 use std::cell::RefCell;
@@ -14,6 +14,7 @@ use std::rc::Rc;
 enum Kind {
     Number,
     Text,
+    Boolean,
     List(ElementKind),
     Record,
 }
@@ -22,6 +23,7 @@ enum Kind {
 enum Value {
     Number(Decimal),
     Text(Rc<str>),
+    Boolean(bool),
     List(Rc<RefCell<List<ListElement>>>),
     Record(Rc<RefCell<Record>>),
 }
@@ -31,6 +33,7 @@ impl Value {
         match self {
             Self::Text(text) => Ok(text.to_string()),
             Self::Number(number) => Ok(number.to_string()),
+            Self::Boolean(value) => Ok(if *value { "yes" } else { "no" }.to_string()),
             Self::List(list) => list
                 .borrow()
                 .display_within(limit)
@@ -48,20 +51,8 @@ impl PartialEq for Value {
         match (self, other) {
             (Self::Number(left), Self::Number(right)) => left == right,
             (Self::Text(left), Self::Text(right)) => left == right,
-            (Self::List(_), Self::List(_))
-            | (Self::Record(_), Self::Record(_))
-            | (Self::Number(_), Self::Text(_))
-            | (Self::Text(_), Self::Number(_))
-            | (Self::Number(_), Self::List(_))
-            | (Self::List(_), Self::Number(_))
-            | (Self::Text(_), Self::List(_))
-            | (Self::List(_), Self::Text(_))
-            | (Self::Number(_), Self::Record(_))
-            | (Self::Record(_), Self::Number(_))
-            | (Self::Text(_), Self::Record(_))
-            | (Self::Record(_), Self::Text(_))
-            | (Self::List(_), Self::Record(_))
-            | (Self::Record(_), Self::List(_)) => false,
+            (Self::Boolean(left), Self::Boolean(right)) => left == right,
+            _ => false,
         }
     }
 }
@@ -84,6 +75,7 @@ enum Expression<'a> {
     Single(Term<'a>),
     Chain(Sign, Vec<Expression<'a>>),
     Round(Box<Expression<'a>>, u32),
+    Boolean(Condition<'a>),
     List(Vec<Term<'a>>),
     ListLength(&'a str),
     ListItem(&'a str, Term<'a>),
@@ -107,9 +99,11 @@ struct Comparison<'a> {
 }
 
 enum Condition<'a> {
-    Single(Comparison<'a>),
-    All(Vec<Comparison<'a>>),
-    Any(Vec<Comparison<'a>>),
+    Check(Comparison<'a>),
+    Value(Term<'a>),
+    Not(Box<Condition<'a>>),
+    All(Vec<Condition<'a>>),
+    Any(Vec<Condition<'a>>),
 }
 
 enum Action<'a> {
@@ -123,6 +117,7 @@ enum Action<'a> {
     ListReplace(&'a str, Term<'a>, Expression<'a>),
     If(Condition<'a>, Program<'a>, Program<'a>),
     Repeat(Term<'a>, Program<'a>),
+    ForEach(&'a str, &'a str, Program<'a>),
 }
 
 struct RecordEntry<'a> {
@@ -183,6 +178,7 @@ impl Expression<'_> {
     ) -> Result<Value, String> {
         match self {
             Self::Single(term) => Ok(term.get(values)),
+            Self::Boolean(condition) => Ok(Value::Boolean(condition.evaluate(values))),
             Self::Round(expression, places) => {
                 let Value::Number(number) =
                     expression.evaluate(values, value_limit, list_budget)?
@@ -272,6 +268,7 @@ fn list_element(value: Value) -> Result<ListElement, String> {
     match value {
         Value::Text(text) => Ok(ListElement::text_rc(text)),
         Value::Number(number) => Ok(ListElement::decimal(number)),
+        Value::Boolean(value) => Ok(ListElement::boolean(value)),
         Value::List(_) => Err("Lists cannot contain other lists.".into()),
         Value::Record(_) => Err("Lists cannot contain records yet.".into()),
     }
@@ -282,6 +279,7 @@ fn value_from_list_element(value: ListElement) -> Value {
         ListElement::Text(text) => Value::Text(text),
         ListElement::Number(number) => Value::Number(Decimal::from(number)),
         ListElement::Decimal(number) => Value::Number(number),
+        ListElement::Boolean(value) => Value::Boolean(value),
     }
 }
 
@@ -289,9 +287,10 @@ fn record_value(value: Value) -> Result<RecordValue, String> {
     match value {
         Value::Text(text) => Ok(RecordValue::text_rc(text)),
         Value::Number(number) => Ok(RecordValue::decimal(number)),
-        Value::List(_) | Value::Record(_) => {
-            Err("Record fields can hold text or numbers, not another collection.".into())
-        }
+        Value::Boolean(value) => Ok(RecordValue::boolean(value)),
+        Value::List(_) | Value::Record(_) => Err(
+            "Record fields can hold text, numbers or yes/no values, not another collection.".into(),
+        ),
     }
 }
 
@@ -300,9 +299,7 @@ fn value_from_record_value(value: RecordValue) -> Value {
         RecordValue::Text(text) => Value::Text(text),
         RecordValue::Number(number) => Value::Number(Decimal::from(number)),
         RecordValue::Decimal(number) => Value::Number(number),
-        RecordValue::Boolean(_) => {
-            unreachable!("the source language does not yet create boolean record fields")
-        }
+        RecordValue::Boolean(value) => Value::Boolean(value),
     }
 }
 
@@ -375,9 +372,11 @@ impl Comparison<'_> {
 impl Condition<'_> {
     fn evaluate(&self, values: &Values) -> bool {
         match self {
-            Self::Single(comparison) => comparison.evaluate(values),
-            Self::All(comparisons) => comparisons.iter().all(|item| item.evaluate(values)),
-            Self::Any(comparisons) => comparisons.iter().any(|item| item.evaluate(values)),
+            Self::Check(comparison) => comparison.evaluate(values),
+            Self::Value(term) => matches!(term.get(values), Value::Boolean(true)),
+            Self::Not(condition) => !condition.evaluate(values),
+            Self::All(conditions) => conditions.iter().all(|item| item.evaluate(values)),
+            Self::Any(conditions) => conditions.iter().any(|item| item.evaluate(values)),
         }
     }
 }
@@ -600,6 +599,25 @@ impl<'a> Run<'a, '_> {
                             self.count(*line)?;
                         }
                         self.block(body)?;
+                    }
+                }
+                Action::ForEach(name, list_name, body) => {
+                    let Some(Value::List(list)) = self.values.get(list_name) else {
+                        unreachable!("check requires a list here")
+                    };
+                    let list = Rc::clone(list);
+                    let result = list.borrow().try_for_each(|item| {
+                        self.values
+                            .insert(name, value_from_list_element(item.clone()));
+                        self.block(body)
+                    });
+                    self.values.remove(name);
+                    match result {
+                        Ok(()) => {}
+                        Err(IterationError::Budget(error)) => {
+                            return Err(fail(&error.to_string()));
+                        }
+                        Err(IterationError::Visit(error)) => return Err(error),
                     }
                 }
             }

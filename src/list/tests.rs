@@ -207,6 +207,18 @@ fn numbers_and_decimals_do_not_charge_text_bytes() {
 }
 
 #[test]
+fn yes_no_list_items_keep_their_kind_and_display_wording() {
+    let mut flags: List<ListElement> = List::empty();
+    flags.add(ListElement::boolean(true)).unwrap();
+    flags.add(ListElement::boolean(false)).unwrap();
+    assert_eq!(flags.kind(), Some(ElementKind::Boolean));
+    assert_eq!(flags.text_bytes(), 0);
+    assert_eq!(flags.display_within(usize::MAX).unwrap(), "yes, no");
+    assert_eq!(flags.get(0).unwrap().as_boolean(), Some(true));
+    assert_eq!(flags.get(1).unwrap().as_boolean(), Some(false));
+}
+
+#[test]
 fn control_characters_are_refused_at_construction_and_add() {
     // The safe constructor catches them.
     assert_eq!(
@@ -410,6 +422,25 @@ fn interrupted_for_each_stops_and_keeps_the_list() {
     // charged for a, b and c, and the list is intact.
     assert_eq!(list.budget().steps(), 3);
     assert_eq!(list.display_within(usize::MAX).unwrap(), "a, b, c, d");
+}
+
+#[test]
+fn try_for_each_preserves_visitor_errors_and_stops_visiting() {
+    let mut list: List<i64> = List::empty();
+    for number in [1, 2, 3] {
+        list.add(number).unwrap();
+    }
+    let mut seen = Vec::new();
+    let error = list
+        .try_for_each(|item| {
+            seen.push(*item);
+            if *item == 2 { Err("stop") } else { Ok(()) }
+        })
+        .unwrap_err();
+
+    assert_eq!(error, IterationError::Visit("stop"));
+    assert_eq!(seen, [1, 2]);
+    assert_eq!(list.budget().steps(), 2);
 }
 
 #[test]

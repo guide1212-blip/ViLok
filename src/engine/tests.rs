@@ -21,7 +21,7 @@ fn rejects(source: &str, message: &str) {
 fn misplaced_otherwise_keeps_line_number_across_blank_crlf_lines() {
     rejects(
         "show \"before\"\r\n\r\nask for text as name\r\notherwise\r\n",
-        "Line 4: Check the matching 'if' or 'repeat'",
+        "Line 4: Check the matching 'if', 'repeat' or 'for each'",
     );
 }
 
@@ -251,7 +251,7 @@ fn names_the_right_word_for_common_slips() {
     );
     rejects(
         "if 1 is 1\nshow 1\nend",
-        "Line 3: Write 'end if' or 'end repeat'.",
+        "Line 3: Write 'end if', 'end repeat' or 'end for'.",
     );
     rejects(
         "repeat 2 times\nendrepeat",
@@ -724,16 +724,23 @@ fn comparisons_cover_every_word_and_edge() {
         ("\"a\" is \"b\"", "no"),
         ("\"a\" is not \"b\"", "yes"),
         ("\"a\" is not \"a\"", "no"),
+        ("yes is yes", "yes"),
+        ("yes is no", "no"),
+        ("no is not yes", "yes"),
     ] {
         assert_eq!(decide(condition), format!("{expected}\n"), "{condition}");
     }
     rejects(
         "if \"a\" is more than \"b\"\nend if",
-        "Only numbers can be more or less than each other. Use 'is' or 'is not' for text.",
+        "Only numbers can be more or less than each other. Use 'is' or 'is not' for text or yes/no values.",
     );
     rejects(
         "if 1 is not \"1\"\nend if",
-        "Compare two numbers or two pieces of text. Check the quotes.",
+        "This check compares numbers with text.",
+    );
+    rejects(
+        "if yes is more than no\nend if",
+        "Only numbers can be more or less than each other.",
     );
     rejects(
         "if 1 > 0\nend if",
@@ -772,6 +779,111 @@ fn and_or_conditions_check_full_comparisons() {
         "if 1 is 1 and\nshow 1\nend if",
         "Write the whole check on both sides",
     );
+}
+
+#[test]
+fn yes_no_values_are_assignable_displayable_and_usable_as_checks() {
+    let source = "set ready to yes\n\
+set complete to no\n\
+set age to 20\n\
+set adult to age is at least 18\n\
+set allowed to ready and adult and not complete\n\
+set confirmed to allowed is yes\n\
+show allowed\n\
+show \"Confirmed:\" with confirmed\n\
+if confirmed\n\
+show \"welcome\"\n\
+otherwise\n\
+show \"try again\"\n\
+end if";
+    assert_eq!(run(source, ""), "yes\nConfirmed: yes\nwelcome\n");
+    assert_eq!(run("show yes\nshow no", ""), "yes\nno\n");
+    rejects(
+        "set ready to yes\nset ready to 1",
+        "cannot change from yes or no values to numbers",
+    );
+    rejects(
+        "set ready to yes\nset result to ready + 1",
+        "Only numbers can be used with +, -, or *.",
+    );
+    rejects(
+        "set ready to yes\nif ready is \"yes\"\nend if",
+        "This check compares yes or no values with text.",
+    );
+    rejects("set yes to no", "'yes' is a reserved word.");
+}
+
+#[test]
+fn boolean_expressions_allow_grouping_but_keep_and_or_separate() {
+    assert_eq!(
+        run(
+            "set allowed to yes and (no and yes)\nshow \"Allowed:\" with (yes and not no)\nshow allowed",
+            ""
+        ),
+        "Allowed: yes\nno\n"
+    );
+    rejects(
+        "set allowed to yes and (no or yes)",
+        "Use either 'and' or 'or' in one 'if'.",
+    );
+}
+
+#[test]
+fn explicit_scalar_type_declarations_check_values_without_replacing_inference() {
+    let source = "set name as text to \"Maya\"\n\
+set age as number to 18\n\
+set adult as boolean to age is at least 18\n\
+set adult as boolean to no\n\
+show name\n\
+show age\n\
+show adult";
+    assert_eq!(run(source, ""), "Maya\n18\nno\n");
+    assert_eq!(run("set inferred to yes\nshow inferred", ""), "yes\n");
+    rejects(
+        "set total as number to \"5\"",
+        "'total' is declared as number, but the value is text.",
+    );
+    rejects(
+        "set ready as boolean to 1",
+        "'ready' is declared as boolean, but the value is numbers.",
+    );
+    rejects(
+        "set value as decimal to 1",
+        "Choose 'text', 'number' or 'boolean' after 'as'.",
+    );
+    rejects(
+        "set value as number",
+        "Add 'to' and a value, like 'set value as number to 18'.",
+    );
+    rejects("set value as number to", "Add a value after 'to'");
+}
+
+#[test]
+fn yes_no_values_work_with_bounded_lists() {
+    let source = "set flags to list of yes, no\n\
+add yes to flags\n\
+replace item 2 of flags with yes\n\
+show flags\n\
+show item 2 of flags\n\
+for each flag in flags\n\
+show flag\n\
+end for";
+    assert_eq!(run(source, ""), "yes, yes, yes\nyes\nyes\nyes\nyes\n");
+    rejects(
+        "set flags to list of yes, no\nadd 1 to flags",
+        "This list holds yes or no values only, so it cannot also hold numbers",
+    );
+}
+
+#[test]
+fn records_can_store_and_update_yes_no_fields() {
+    let source = "set preferences to record\n\
+active: yes\n\
+end record\n\
+set active of preferences to no\n\
+show active of preferences\n\
+show preferences";
+    assert_eq!(run(source, ""), "no\nactive=no\n");
 }
 
 #[test]
@@ -863,6 +975,102 @@ show compact";
     assert_eq!(
         run(source, ""),
         "3\napple\nbanana\npear, mango, orange\n3\n91.5\n95, 91.5, 75\n1, 2, 3\n"
+    );
+}
+
+#[test]
+fn for_each_reads_list_items_in_order_and_keeps_the_item_name_local() {
+    let source = "set scores to list of 2.5, 3, 4.5\n\
+set total to 0\n\
+set copied_scores to list of 0\n\
+remove item 1 from copied_scores\n\
+for each score in scores\n\
+set total to total + score\n\
+add score to copied_scores\n\
+end for\n\
+show total\n\
+show copied_scores\n\
+set fruits to list of \"pear\", \"plum\"\n\
+for each fruit in fruits\n\
+show fruit\n\
+end for\n\
+set fruits to list of \"pear\"\n\
+remove item 1 from fruits\n\
+for each fruit in fruits\n\
+show fruit\n\
+end for\n\
+show \"finished\"";
+    assert_eq!(run(source, ""), "10\n2.5, 3, 4.5\npear\nplum\nfinished\n");
+    rejects(
+        "set fruits to list of \"pear\"\nfor each fruit in fruits\nend for\nshow fruit",
+        "Line 4",
+    );
+    rejects(
+        "set fruits to list of \"pear\"\nfor each fruit in fruits\nend repeat",
+        "Close this 'for' with 'end for'",
+    );
+    rejects(
+        "for each fruit in missing\nend for",
+        "might have no value here",
+    );
+}
+
+#[test]
+fn for_each_propagates_body_failures_and_uses_the_shared_iteration_budget() {
+    let program = check(
+        "set scores to list of 1, 2\n\
+for each score in scores\n\
+show 10 / (score - 1)\n\
+end for",
+    )
+    .unwrap();
+    let error = program.run(&mut &b""[..], &mut Vec::new()).unwrap_err();
+    assert!(error.contains("Line 3: You cannot divide by zero"));
+    assert!(error.contains("Steps completed: 1."));
+
+    let values = (0..1_000)
+        .map(|number| number.to_string())
+        .collect::<Vec<_>>()
+        .join(", ");
+    let source = format!(
+        "set numbers to list of {values}\n\
+for each first in numbers\n\
+for each second in numbers\n\
+end for\n\
+end for"
+    );
+    let error = check(&source)
+        .unwrap()
+        .run(&mut &b""[..], &mut Vec::new())
+        .unwrap_err();
+    assert!(error.contains("limit of 1000000 list steps"));
+}
+
+#[test]
+fn for_each_rejects_reused_item_names_and_changes_to_the_active_list() {
+    rejects(
+        "set fruits to list of \"pear\"\nset fruit to \"old\"\nfor each fruit in fruits\nend for",
+        "Choose a new name",
+    );
+    rejects(
+        "set fruits to list of \"pear\"\nfor each fruit in fruits\nadd \"plum\" to fruits\nend for",
+        "Do not change 'fruits'",
+    );
+    rejects(
+        "set fruits to list of \"pear\"\nfor each fruit in fruits\nremove item 1 from fruits\nend for",
+        "Do not change 'fruits'",
+    );
+    rejects(
+        "set fruits to list of \"pear\"\nfor each fruit in fruits\nreplace item 1 of fruits with \"plum\"\nend for",
+        "Do not change 'fruits'",
+    );
+    rejects(
+        "set fruits to list of \"pear\"\nfor each fruit in fruits\nset fruits to list of \"plum\"\nend for",
+        "Do not replace 'fruits'",
+    );
+    rejects(
+        "set fruits to list of \"pear\"\nset other to list of \"plum\"\nfor each fruit in fruits\nfor each plum in other\nadd \"apple\" to fruits\nend for\nend for",
+        "Do not change 'fruits'",
     );
 }
 
@@ -1007,7 +1215,7 @@ fn record_checking_rejects_invalid_fields_and_implicit_aliases() {
     );
     rejects(
         "set outer to record\ninner: list of 1\nend record",
-        "Record fields can hold text or numbers for now",
+        "Record fields can hold text, numbers or yes/no values for now",
     );
     rejects("set empty to record\nend record", "Add at least one field");
 }
