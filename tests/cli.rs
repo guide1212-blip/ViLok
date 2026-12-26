@@ -48,6 +48,37 @@ show total",
 }
 
 #[test]
+fn run_executes_first_class_yes_no_values_through_the_cli() {
+    let path = std::env::temp_dir().join(format!(
+        "vilok-yes-no-{}-{}.vilok",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::write(
+        &path,
+        "set age to 20\n\
+set ready to yes\n\
+set adult to age is at least 18\n\
+set allowed to ready and adult\n\
+if allowed\n\
+show \"welcome\"\n\
+end if",
+    )
+    .unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_vilok"))
+        .arg("run")
+        .arg(&path)
+        .output()
+        .unwrap();
+    std::fs::remove_file(path).unwrap();
+    assert!(output.status.success());
+    assert_eq!(output.stdout, b"welcome\n");
+}
+
+#[test]
 fn bad_arguments_and_missing_files_fail() {
     for args in [
         vec![],
