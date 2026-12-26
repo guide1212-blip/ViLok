@@ -38,19 +38,27 @@ Stored as an exact decimal, not floating point, so `0.1 + 0.2` is `0.3` and mone
 
 A way to put a quote inside text (for example `""` inside quotes) can wait.
 
-### Yes and no
+### Yes/no values and expressions (open proposal)
 
-For remembering a choice. "True" and "false" are jargon, so the values are `yes` and `no`.
+The current spelling proposal is `yes` and `no`; `true` and `false` remain an
+alternative for maintainer review. The draft implementation on
+`work/boolean-values-draft` connects these values to the source interpreter;
+it is not approved syntax and does not change the guide or specification.
+The draft reserves `yes` and `no` as literals, so accepting it would make
+those words unavailable as names.
 
 | | |
 | --- | --- |
-| Create | `set done to no` |
+| Create | `set done to no`; comparison results can also be stored |
 | Display | `yes` or `no` |
-| Compare | `if done is yes`. There's no bare `if done` |
-| Operations | None. Set it to the other value |
-| Errors | Comparing with `"yes"` in quotes (that's text) |
+| Compare | `is` and `is not`; the draft also accepts a bare yes/no value in `if` |
+| Operations | `not`, `and` and `or`; `and`/`or` cannot mix in one expression, following the accepted condition rule |
+| Containers | Homogeneous yes/no lists and record fields are supported by the draft |
+| Errors | No automatic conversion; `"yes"` is text and cannot be compared with `yes` |
 
-This is a small feature with clear value in windows (a ticked box) and loops ("found it").
+The draft uses short-circuit evaluation for `and` and `or`. Whether bare
+`if done` should be accepted, and whether `yes`/`no` or `true`/`false` is the
+canonical spelling, remain open.
 
 ### Lists
 

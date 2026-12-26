@@ -91,7 +91,10 @@ fn actionable_errors_distinguish_missing_words_and_values() {
             "ask for a number as\n",
             "Add a name after 'as', like 'ask for a number as age'.",
         ),
-        ("if age\n", "Write 'is' and a value, like 'if age is 18'."),
+        (
+            "if age\n",
+            "Set 'age' to yes or no first, or compare it like 'if age is 18'.",
+        ),
         (
             "if age is\n",
             "Add a value after 'is', like 'if age is 18'.",

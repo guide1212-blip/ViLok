@@ -724,16 +724,23 @@ fn comparisons_cover_every_word_and_edge() {
         ("\"a\" is \"b\"", "no"),
         ("\"a\" is not \"b\"", "yes"),
         ("\"a\" is not \"a\"", "no"),
+        ("yes is yes", "yes"),
+        ("yes is no", "no"),
+        ("no is not yes", "yes"),
     ] {
         assert_eq!(decide(condition), format!("{expected}\n"), "{condition}");
     }
     rejects(
         "if \"a\" is more than \"b\"\nend if",
-        "Only numbers can be more or less than each other. Use 'is' or 'is not' for text.",
+        "Only numbers can be more or less than each other. Use 'is' or 'is not' for text or yes/no values.",
     );
     rejects(
         "if 1 is not \"1\"\nend if",
-        "Compare two numbers or two pieces of text. Check the quotes.",
+        "This check compares numbers with text.",
+    );
+    rejects(
+        "if yes is more than no\nend if",
+        "Only numbers can be more or less than each other.",
     );
     rejects(
         "if 1 > 0\nend if",
@@ -772,6 +779,81 @@ fn and_or_conditions_check_full_comparisons() {
         "if 1 is 1 and\nshow 1\nend if",
         "Write the whole check on both sides",
     );
+}
+
+#[test]
+fn yes_no_values_are_assignable_displayable_and_usable_as_checks() {
+    let source = "set ready to yes\n\
+set complete to no\n\
+set age to 20\n\
+set adult to age is at least 18\n\
+set allowed to ready and adult and not complete\n\
+set confirmed to allowed is yes\n\
+show allowed\n\
+show \"Confirmed:\" with confirmed\n\
+if confirmed\n\
+show \"welcome\"\n\
+otherwise\n\
+show \"try again\"\n\
+end if";
+    assert_eq!(run(source, ""), "yes\nConfirmed: yes\nwelcome\n");
+    assert_eq!(run("show yes\nshow no", ""), "yes\nno\n");
+    rejects(
+        "set ready to yes\nset ready to 1",
+        "cannot change from yes or no values to numbers",
+    );
+    rejects(
+        "set ready to yes\nset result to ready + 1",
+        "Only numbers can be used with +, -, or *.",
+    );
+    rejects(
+        "set ready to yes\nif ready is \"yes\"\nend if",
+        "This check compares yes or no values with text.",
+    );
+    rejects("set yes to no", "'yes' is a reserved word.");
+}
+
+#[test]
+fn boolean_expressions_allow_grouping_but_keep_and_or_separate() {
+    assert_eq!(
+        run(
+            "set allowed to yes and (no and yes)\nshow \"Allowed:\" with (yes and not no)\nshow allowed",
+            ""
+        ),
+        "Allowed: yes\nno\n"
+    );
+    rejects(
+        "set allowed to yes and (no or yes)",
+        "Use either 'and' or 'or' in one 'if'.",
+    );
+}
+
+#[test]
+fn yes_no_values_work_with_bounded_lists() {
+    let source = "set flags to list of yes, no\n\
+add yes to flags\n\
+replace item 2 of flags with yes\n\
+show flags\n\
+show item 2 of flags\n\
+for each flag in flags\n\
+show flag\n\
+end for";
+    assert_eq!(run(source, ""), "yes, yes, yes\nyes\nyes\nyes\nyes\n");
+    rejects(
+        "set flags to list of yes, no\nadd 1 to flags",
+        "This list holds yes or no values only, so it cannot also hold numbers",
+    );
+}
+
+#[test]
+fn records_can_store_and_update_yes_no_fields() {
+    let source = "set preferences to record\n\
+active: yes\n\
+end record\n\
+set active of preferences to no\n\
+show active of preferences\n\
+show preferences";
+    assert_eq!(run(source, ""), "no\nactive=no\n");
 }
 
 #[test]
@@ -1103,7 +1185,7 @@ fn record_checking_rejects_invalid_fields_and_implicit_aliases() {
     );
     rejects(
         "set outer to record\ninner: list of 1\nend record",
-        "Record fields can hold text or numbers for now",
+        "Record fields can hold text, numbers or yes/no values for now",
     );
     rejects("set empty to record\nend record", "Add at least one field");
 }

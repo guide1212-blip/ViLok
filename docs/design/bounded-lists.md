@@ -7,6 +7,8 @@ checker accept literals, length, one-based indexing, append, remove-by-index
 and replace-by-index. The runner uses the bounded list core. Empty lists,
 insertion, equality and iteration remain proposals. The implementation uses
 the existing exact-decimal module and adds no dependency or host capability.
+The separate `work/boolean-values-draft` proposal extends source lists to
+yes/no items; that extension is not approved.
 
 ## Active source syntax
 
@@ -43,7 +45,7 @@ dependency and no file, shell, network, secret or FFI capability.
 | Detail | Provisional implementation |
 | --- | --- |
 | Container | One `Vec<T>` per list, `T: ListItem` (clonable, comparable, displayable, budgetable) |
-| Element kinds | Text (`Rc<str>`), whole number (`i64`) and exact decimal (`crate::decimal::Decimal`); `ListElement` bundles them. A list records the kind of its first item and refuses a second kind before any mutation |
+| Element kinds | Text (`Rc<str>`), whole number (`i64`), exact decimal (`crate::decimal::Decimal`) and draft yes/no values; `ListElement` bundles them. A list records the kind of its first item and refuses a second kind before any mutation |
 | Nested lists | Not allowed; `Vec` does not implement `ListItem`, so a list cannot hold a list |
 | Empty lists | Supported internally; `len` is 0, display is the empty string; source syntax is still undecided |
 | Duplicates | Allowed; `remove` takes the first match; the kind rule is per item value, not per position |

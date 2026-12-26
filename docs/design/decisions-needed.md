@@ -113,3 +113,18 @@ choices is approved yet.
 - **Build:** High. Needs a GUI library, which is yours to choose.
 
 Next after these: task wording (`task`, `using`, `give back`, `do`) and the yes/no values.
+
+### Yes/no values and expressions (open)
+
+A draft branch connects scalar yes/no values and boolean expressions to
+assignments, comparisons, `if`, lists and records. It uses the data-model
+proposal's `yes`/`no` spelling; `true`/`false` is an alternative. Before
+stabilizing the syntax, decide:
+
+- Should the literals be `yes`/`no` or `true`/`false`?
+- Should `if ready` be accepted, or should a check require `if ready is yes`?
+- Should yes/no items be allowed in lists and fields, or only as standalone values?
+
+The draft keeps the approved rule that one expression cannot mix `and` and
+`or`, and short-circuits both operators. See
+[data-model.md](data-model.md#yes-no-values-and-expressions-open-proposal).

@@ -25,6 +25,12 @@ Use the [ViLok board](https://github.com/users/sazid63/projects/2/views/1) and l
   no-mutation rule are proposals awaiting Sajid's decision; the current guide
   and specification do not present them as supported syntax.
 
+- A candidate first-class yes/no implementation is on
+  `work/boolean-values-draft`. It uses the data-model proposal's `yes`/`no`
+  spelling and connects values to assignments, comparisons, checks, lists and
+  record fields. The spelling, bare-`if` behavior and container support remain
+  open; the guide and specification do not present it as supported syntax.
+
 - The bounded record foundation from PR #44 is still experimental. PR #52
   connected fixed-schema records to the parser and runner with proposed
   syntax, but the syntax is not approved language behavior. Its scope, limits,
@@ -38,6 +44,10 @@ Use the [ViLok board](https://github.com/users/sazid63/projects/2/views/1) and l
 
 - The remaining version 1 wording, including site and secret permissions, file types and windows. The original [command draft](https://claude.ai/artifact/8jsLoR9ZGT3yhFmfWFFcMq) and four proposed programs are separate from this preview. The original draft files were stored in the Claude project under vilok-v1.
 - Whether the file type check should be `if kind of photo is "picture"`.
+- Whether yes/no literals should be `yes`/`no` or `true`/`false`, whether a
+  bare boolean check such as `if ready` is accepted, and whether boolean
+  list/record values are in scope. The draft implementation is documented in
+  [data-model.md](design/data-model.md#yes-no-values-and-expressions-open-proposal).
 - List iteration and empty-list construction remain undecided, as do language questions 11 and 13 to 15 in [decisions-needed.md](design/decisions-needed.md). Questions 1 to 7 are built as 0.3. Questions 8, 9, 10's initial list slice and 12 are decided in [decisions.md](decisions.md).
 - Whether to bump the package version from 0.2.0 to 0.3 and publish a release.
 
@@ -48,6 +58,7 @@ Check [open PRs](https://github.com/sazid63/ViLok/pulls) and the latest session 
 ## Next
 
 - Review the draft `for each` syntax and its loop-variable scope and list-mutation rules in [bounded-lists.md](design/bounded-lists.md). The source syntax is not approved.
+- Review the yes/no syntax and semantics in [data-model.md](design/data-model.md#yes-no-values-and-expressions-open-proposal) before treating it as stable.
 - Measure the [input budget test profile](design/input-limits.md) before choosing runner defaults. No fixed language-wide input size was adopted.
 - Before release, verify that the [license text](../LICENSE) and Cargo metadata are included in release packages. Follow the [release checklist](release-checklist.md).
 - Try the quiz and shopping program with first-time users. Check whether they can change the question and fix a mistake using the error message.
@@ -64,5 +75,6 @@ The number range, lowercase name rules, list caps, depth of 32 blocks and 32 bra
 | Bounded lists: literal, length, read, append, remove, replace | `list of`, `length of`, `item N of`, `add`, `remove item N`, `replace item N` | Implemented | Shared Rust engine; native and WASM | [sazid63/ViLok#51](https://github.com/sazid63/ViLok/pull/51) |
 | Bounded records | Proposal: `set product to record`, `field of product`, `set field of product to value` | Experimental source integration in main; syntax not approved | Shared Rust engine; native and WASM builds pass | [sazid63/ViLok#52](https://github.com/sazid63/ViLok/pull/52) |
 | List iteration | Proposal: `for each name in list`, `end for` | Implemented on draft branch; syntax and mutation rules not approved | Shared Rust engine; native tests and WASM/browser builds pass | [Draft PR #4](https://github.com/guide1212-blip/ViLok/pull/4), stacked on record PR #3 |
+| Yes/no values and expressions | Proposal: `yes`/`no`, `not`, `and`, `or` | Implemented on draft branch; literal spelling, bare checks and container scope remain open | Shared Rust engine; validation pending | Draft branch `work/boolean-values-draft` |
 | Bounded tasks and returns | None approved | Internal Rust foundation only | Not exposed | #42 |
 | Structured failures | None approved | Internal Rust foundation only | Not exposed | #43 |

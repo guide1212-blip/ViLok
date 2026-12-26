@@ -92,11 +92,13 @@ show product
 ```
 
 `record` starts a non-empty block; each field uses a unique lowercase
-snake_case name and one text or number expression. The record has a fixed
-schema after construction. `field of record` reads a field in ordinary
-expressions, and `set field of record to value` updates an existing field of
-the same kind. Fields display in name order; text values are quoted. Unknown
-or mistyped fields fail during checking. A failed runtime update is atomic.
+snake_case name and one text, number, or yes/no expression. The yes/no field
+support is added by the separate `work/boolean-values-draft` proposal and is
+not approved language behavior. The record has a fixed schema after
+construction. `field of record` reads a field in ordinary expressions, and
+`set field of record to value` updates an existing field of the same kind.
+Fields display in name order; text values are quoted. Unknown or mistyped
+fields fail during checking. A failed runtime update is atomic.
 Records cannot be copied, compared, nested, or stored in lists in this draft.
 `record` remains contextual so an existing variable with that name still
 works.

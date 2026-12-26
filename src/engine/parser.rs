@@ -62,6 +62,8 @@ const RESERVED: &[&str] = &[
     "at",
     "least",
     "most",
+    "yes",
+    "no",
     "and",
     "or",
     "with",
@@ -238,13 +240,18 @@ fn define<'a>(names: &mut Names<'a>, name: &'a str, kind: Kind) -> Result<(), St
     if !is_valid_name(name) {
         return Err(name_error(name));
     }
-    if names.get(name).is_some_and(|old| *old != kind) {
-        let old = *names.get(name).unwrap();
+    if let Some(&old) = names.get(name)
+        && old != kind
+    {
         let message = match (old, kind) {
             (Kind::Text, Kind::Number) | (Kind::Number, Kind::Text) => {
-                "cannot switch between text and numbers"
+                "cannot switch between text and numbers".to_string()
             }
-            _ => "cannot change its kind",
+            _ => format!(
+                "cannot change from {} to {}",
+                kind_name(old),
+                kind_name(kind)
+            ),
         };
         return Err(if name.len() <= DIAGNOSTIC_NAME_LIMIT {
             format!("'{name}' {message}. Use a different name.")
@@ -259,6 +266,9 @@ fn define<'a>(names: &mut Names<'a>, name: &'a str, kind: Kind) -> Result<(), St
 fn term<'a>(word: &'a str, names: &Names) -> Result<(Term<'a>, Kind), String> {
     if let Some(text) = word.strip_prefix('"').and_then(|s| s.strip_suffix('"')) {
         return Ok((Term::Literal(Value::Text(text.into())), Kind::Text));
+    }
+    if word == "yes" || word == "no" {
+        return Ok((Term::Literal(Value::Boolean(word == "yes")), Kind::Boolean));
     }
     if is_whole_literal(word) || word.contains('.') {
         let number = Decimal::parse(word).map_err(|error| error.to_string())?;
@@ -282,7 +292,7 @@ fn term<'a>(word: &'a str, names: &Names) -> Result<(Term<'a>, Kind), String> {
 fn list_kind(name: &str, names: &Names) -> Result<ElementKind, String> {
     match names.get(name) {
         Some(Kind::List(kind)) => Ok(*kind),
-        Some(Kind::Text | Kind::Number) => Err(format!(
+        Some(Kind::Text | Kind::Number | Kind::Boolean) => Err(format!(
             "'{name}' is not a list. Set it with 'list of' first."
         )),
         Some(Kind::Record) => Err(format!(
@@ -298,6 +308,7 @@ fn source_element_kind(kind: Kind) -> Option<ElementKind> {
     match kind {
         Kind::Text => Some(ElementKind::Text),
         Kind::Number => Some(ElementKind::Decimal),
+        Kind::Boolean => Some(ElementKind::Boolean),
         Kind::List(_) | Kind::Record => None,
     }
 }
@@ -306,6 +317,7 @@ fn source_kind_for_element(kind: ElementKind) -> Kind {
     match kind {
         ElementKind::Text => Kind::Text,
         ElementKind::Number | ElementKind::Decimal => Kind::Number,
+        ElementKind::Boolean => Kind::Boolean,
     }
 }
 
@@ -313,6 +325,7 @@ fn list_kind_mismatch(expected: ElementKind, found: ElementKind) -> String {
     let describe = |kind| match kind {
         ElementKind::Text => "text",
         ElementKind::Number | ElementKind::Decimal => "numbers",
+        ElementKind::Boolean => "yes or no values",
     };
     format!(
         "This list holds {} only, so it cannot also hold {}. Use a separate list for each kind.",
@@ -325,6 +338,7 @@ fn kind_name(kind: Kind) -> &'static str {
     match kind {
         Kind::Text => "text",
         Kind::Number => "numbers",
+        Kind::Boolean => "yes or no values",
         Kind::List(_) => "lists",
         Kind::Record => "records",
     }
@@ -356,18 +370,41 @@ fn parse_part<'a>(
         return Err("Expected a value after the sign.".into());
     };
     if token == "(" {
-        *pos += 1;
-        if parts.get(*pos) == Some(&")") {
+        if depth == 32 {
+            return Err("Too many brackets inside each other. Use at most 32 levels.".into());
+        }
+        let start = *pos + 1;
+        let mut nested = 1usize;
+        let mut close = None;
+        let mut cursor = start;
+        while cursor < parts.len() {
+            match parts[cursor] {
+                "(" => {
+                    nested += 1;
+                    if depth + nested > 32 {
+                        return Err(
+                            "Too many brackets inside each other. Use at most 32 levels.".into(),
+                        );
+                    }
+                }
+                ")" => {
+                    nested -= 1;
+                    if nested == 0 {
+                        close = Some(cursor);
+                        break;
+                    }
+                }
+                _ => {}
+            }
+            cursor += 1;
+        }
+        let close = close.ok_or_else(|| "Close this '(' with ')'.".to_string())?;
+        if close == start {
             return Err("Brackets need a value inside, like (1 + 2).".into());
         }
-        let (inner, kind) = parse_expr(parts, pos, names, depth + 1)?;
-        match parts.get(*pos) {
-            Some(&")") => {
-                *pos += 1;
-                Ok((inner, kind))
-            }
-            _ => Err("Close this '(' with ')'.".into()),
-        }
+        let (inner, kind) = grouped_expression(&parts[start..close], names, depth + 1)?;
+        *pos = close + 1;
+        Ok((inner, kind))
     } else if token == ")" {
         Err("Remove the extra ')' or add '(' before it.".into())
     } else if token == "-" {
@@ -600,6 +637,12 @@ fn expression<'a>(parts: &[&'a str], names: &Names) -> Result<(Expression<'a>, K
         }
         return Ok((Expression::List(items), Kind::List(item_kind.unwrap())));
     }
+    if has_boolean_syntax(parts)? {
+        return Ok((
+            Expression::Boolean(parse_condition(parts, names)?),
+            Kind::Boolean,
+        ));
+    }
     let mut pos = 0;
     let (expr, kind) = parse_expr(parts, &mut pos, names, 0)?;
     if pos != parts.len() {
@@ -610,6 +653,67 @@ fn expression<'a>(parts: &[&'a str], names: &Names) -> Result<(Expression<'a>, K
         });
     }
     Ok((expr, kind))
+}
+
+fn grouped_expression<'a>(
+    parts: &[&'a str],
+    names: &Names,
+    depth: usize,
+) -> Result<(Expression<'a>, Kind), String> {
+    if has_boolean_syntax(parts)? {
+        return Ok((
+            Expression::Boolean(parse_condition(parts, names)?),
+            Kind::Boolean,
+        ));
+    }
+    let mut pos = 0;
+    let (expression, kind) = parse_expr(parts, &mut pos, names, depth)?;
+    if pos != parts.len() {
+        return Err("Use +, -, * or 'with' between values.".into());
+    }
+    Ok((expression, kind))
+}
+
+fn boolean_operators(tokens: &[&str]) -> Result<(bool, bool, bool), String> {
+    let mut depth = 0usize;
+    let mut has_comparison = false;
+    let mut has_and = false;
+    let mut has_or = false;
+    for token in tokens {
+        match *token {
+            "(" => {
+                depth += 1;
+                if depth > 32 {
+                    return Err(
+                        "Too many brackets inside each other. Use at most 32 levels.".into(),
+                    );
+                }
+            }
+            ")" if depth == 0 => {
+                return Err("Remove the extra ')' or add '(' before it.".into());
+            }
+            ")" => depth -= 1,
+            "is" if depth == 0 => has_comparison = true,
+            "and" if depth == 0 => has_and = true,
+            "or" if depth == 0 => has_or = true,
+            "not" if depth == 0 => has_comparison = true,
+            _ => {}
+        }
+    }
+    if depth != 0 {
+        return Err("Close this '(' with ')'.".into());
+    }
+    Ok((has_comparison, has_and, has_or))
+}
+
+fn has_boolean_syntax(tokens: &[&str]) -> Result<bool, String> {
+    let (has_comparison, has_and, has_or) = boolean_operators(tokens)?;
+    Ok(has_comparison
+        || has_and
+        || has_or
+        || tokens
+            .iter()
+            .any(|word| matches!(*word, "=" | "==" | ">" | "<" | ">=" | "<=" | "!=")))
 }
 
 fn parse_comparison<'a>(tokens: &[&'a str], names: &Names) -> Result<Comparison<'a>, String> {
@@ -666,16 +770,18 @@ fn parse_comparison<'a>(tokens: &[&'a str], names: &Names) -> Result<Comparison<
     let (left, left_kind) = term(left_tok, names)?;
     let (right, right_kind) = term(right_tok, names)?;
     if left_kind != right_kind {
-        return Err("Compare two numbers or two pieces of text. Check the quotes.".into());
+        return Err(format!(
+            "This check compares {} with {}. Compare values of the same kind.",
+            kind_name(left_kind),
+            kind_name(right_kind)
+        ));
     }
     if matches!(left_kind, Kind::List(_)) {
-        return Err(
-            "Compare two numbers or two pieces of text. Lists cannot be compared yet.".into(),
-        );
+        return Err("Compare numbers, text or yes/no values. Lists cannot be compared yet.".into());
     }
     if matches!(left_kind, Kind::Record) {
         return Err(
-            "Compare two numbers or two pieces of text. Records cannot be compared yet.".into(),
+            "Compare numbers, text or yes/no values. Records cannot be compared yet.".into(),
         );
     }
     if matches!(
@@ -687,7 +793,7 @@ fn parse_comparison<'a>(tokens: &[&'a str], names: &Names) -> Result<Comparison<
     ) && left_kind != Kind::Number
     {
         return Err(
-            "Only numbers can be more or less than each other. Use 'is' or 'is not' for text."
+            "Only numbers can be more or less than each other. Use 'is' or 'is not' for text or yes/no values."
                 .into(),
         );
     }
@@ -695,38 +801,117 @@ fn parse_comparison<'a>(tokens: &[&'a str], names: &Names) -> Result<Comparison<
 }
 
 fn parse_condition<'a>(tokens: &[&'a str], names: &Names) -> Result<Condition<'a>, String> {
-    let has_and = tokens.contains(&"and");
-    let has_or = tokens.contains(&"or");
-    if has_and && has_or {
+    let tokens = strip_condition_parentheses(tokens)?;
+    if tokens.is_empty() {
+        return Err("Add a yes/no value or comparison inside the brackets.".into());
+    }
+    if tokens.contains(&"and") && tokens.contains(&"or") {
         return Err(
             "Use either 'and' or 'or' in one 'if'. Put the other choice in an 'if' inside it."
                 .into(),
         );
     }
-    let joiner = if has_and {
-        Some("and")
-    } else if has_or {
-        Some("or")
-    } else {
-        None
-    };
-    let Some(joiner) = joiner else {
-        return Ok(Condition::Single(parse_comparison(tokens, names)?));
-    };
-
-    let mut comparisons = Vec::new();
-    for part in tokens.split(|word| *word == joiner) {
-        if part.len() <= 1 {
+    let (has_comparison, has_and, has_or) = boolean_operators(tokens)?;
+    if has_and || has_or {
+        let joiner = if has_and { "and" } else { "or" };
+        let mut parts = Vec::new();
+        let mut start = 0;
+        let mut depth = 0usize;
+        for (index, token) in tokens.iter().enumerate() {
+            match *token {
+                "(" => depth += 1,
+                ")" => depth -= 1,
+                word if depth == 0 && word == joiner => {
+                    parts.push(&tokens[start..index]);
+                    start = index + 1;
+                }
+                _ => {}
+            }
+        }
+        parts.push(&tokens[start..]);
+        if parts.iter().any(|part| part.is_empty()) {
             return Err(
                 "Write the whole check on both sides, like 'age is 13 or age is 14'.".into(),
             );
         }
-        comparisons.push(parse_comparison(part, names)?);
+        let conditions = parts
+            .into_iter()
+            .map(|part| parse_condition(part, names))
+            .collect::<Result<Vec<_>, _>>()?;
+        return if has_and {
+            Ok(Condition::All(conditions))
+        } else {
+            Ok(Condition::Any(conditions))
+        };
     }
-    if has_and {
-        Ok(Condition::All(comparisons))
-    } else {
-        Ok(Condition::Any(comparisons))
+    if tokens[0] == "not" {
+        let negations = tokens.iter().take_while(|token| **token == "not").count();
+        if negations > 32 {
+            return Err("Use at most 32 'not' words in one check.".into());
+        }
+        if negations == tokens.len() {
+            return Err("Add a yes/no value after 'not', like 'not ready'.".into());
+        }
+        let mut condition = parse_condition(&tokens[negations..], names)?;
+        for _ in 0..negations {
+            condition = Condition::Not(Box::new(condition));
+        }
+        return Ok(condition);
+    }
+    if has_comparison
+        || tokens
+            .iter()
+            .any(|word| matches!(*word, "=" | "==" | ">" | "<" | ">=" | "<=" | "!="))
+    {
+        return Ok(Condition::Check(parse_comparison(tokens, names)?));
+    }
+    if let [value] = tokens {
+        if names.get(value).is_none() && is_valid_name(value) {
+            return Err(format!(
+                "Set '{value}' to yes or no first, or compare it like 'if {value} is 18'."
+            ));
+        }
+        let (term, kind) = term(value, names)?;
+        if kind == Kind::Boolean {
+            return Ok(Condition::Value(term));
+        }
+        return Err("Write the whole check on both sides, like 'age is 13 or age is 14'.".into());
+    }
+    Err("Use a yes/no value or a comparison, like 'if age is 18'.".into())
+}
+
+fn strip_condition_parentheses<'slice, 'word>(
+    mut tokens: &'slice [&'word str],
+) -> Result<&'slice [&'word str], String> {
+    let mut levels = 0usize;
+    loop {
+        if tokens.first() != Some(&"(") {
+            return Ok(tokens);
+        }
+        levels += 1;
+        if levels > 32 {
+            return Err("Too many brackets inside each other. Use at most 32 levels.".into());
+        }
+        let mut depth = 0usize;
+        let mut close = None;
+        for (index, token) in tokens.iter().enumerate() {
+            match *token {
+                "(" => depth += 1,
+                ")" => {
+                    depth -= 1;
+                    if depth == 0 {
+                        close = Some(index);
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let close = close.ok_or_else(|| "Close this '(' with ')'.".to_string())?;
+        if close != tokens.len() - 1 {
+            return Ok(tokens);
+        }
+        tokens = &tokens[1..close];
     }
 }
 
@@ -948,8 +1133,10 @@ impl<'a> Parser<'a> {
                 return Err(format!("The field '{field}' appears more than once."));
             }
             let (expression, kind) = expression(value_tokens, names)?;
-            if !matches!(kind, Kind::Text | Kind::Number) {
-                return Err("Record fields can hold text or numbers for now.".into());
+            if !matches!(kind, Kind::Text | Kind::Number | Kind::Boolean) {
+                return Err(
+                    "Record fields can hold text, numbers or yes/no values for now.".into(),
+                );
             }
             field_kinds.insert(field, kind);
             entries.push(RecordEntry {
@@ -1159,9 +1346,6 @@ impl<'a> Parser<'a> {
                 ["if"] => {
                     return Err("Start a choice with 'if age is 18'.".into());
                 }
-                ["if", _] => {
-                    return Err("Write 'is' and a value, like 'if age is 18'.".into());
-                }
                 ["if", _, "is"] => {
                     return Err("Add a value after 'is', like 'if age is 18'.".into());
                 }
@@ -1222,10 +1406,7 @@ impl<'a> Parser<'a> {
                         ));
                     }
                     let element_kind = list_kind(list_name, names)?;
-                    let item_kind = match element_kind {
-                        ElementKind::Text => Kind::Text,
-                        ElementKind::Number | ElementKind::Decimal => Kind::Number,
-                    };
+                    let item_kind = source_kind_for_element(element_kind);
                     let mut loop_names = names.clone();
                     define(&mut loop_names, item_name, item_kind)?;
                     self.iterating_lists.push(list_name);

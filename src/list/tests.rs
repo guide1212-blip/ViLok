@@ -207,6 +207,18 @@ fn numbers_and_decimals_do_not_charge_text_bytes() {
 }
 
 #[test]
+fn yes_no_list_items_keep_their_kind_and_display_wording() {
+    let mut flags: List<ListElement> = List::empty();
+    flags.add(ListElement::boolean(true)).unwrap();
+    flags.add(ListElement::boolean(false)).unwrap();
+    assert_eq!(flags.kind(), Some(ElementKind::Boolean));
+    assert_eq!(flags.text_bytes(), 0);
+    assert_eq!(flags.display_within(usize::MAX).unwrap(), "yes, no");
+    assert_eq!(flags.get(0).unwrap().as_boolean(), Some(true));
+    assert_eq!(flags.get(1).unwrap().as_boolean(), Some(false));
+}
+
+#[test]
 fn control_characters_are_refused_at_construction_and_add() {
     // The safe constructor catches them.
     assert_eq!(
