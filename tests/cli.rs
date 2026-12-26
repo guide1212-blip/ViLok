@@ -111,6 +111,33 @@ show smaller of price, 20",
 }
 
 #[test]
+fn run_executes_a_repeat_count_expression_through_the_cli() {
+    let path = std::env::temp_dir().join(format!(
+        "vilok-repeat-expression-{}-{}.vilok",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::write(
+        &path,
+        "repeat 1 + (1 + 1) times\n\
+show \"tick\"\n\
+end repeat",
+    )
+    .unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_vilok"))
+        .arg("run")
+        .arg(&path)
+        .output()
+        .unwrap();
+    std::fs::remove_file(path).unwrap();
+    assert!(output.status.success());
+    assert_eq!(output.stdout, b"tick\ntick\ntick\n");
+}
+
+#[test]
 fn bad_arguments_and_missing_files_fail() {
     for args in [
         vec![],

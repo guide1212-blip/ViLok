@@ -80,3 +80,19 @@ existing short-circuit rule.
 
 The keyword forms, comma separator and remainder sign rule need maintainer
 approval before they are described as stable language behavior.
+
+## Repeat-count expressions (open proposal)
+
+The `work/repeat-expression-counts-draft` branch also lets `repeat` evaluate a
+full checked numeric expression once when the loop starts:
+
+```text
+repeat 1 + (1 + 1) times
+    show "tick"
+end repeat
+```
+
+The result must be a whole number; a fractional result stops before the loop
+body runs. Negative counts keep the existing error, and zero still skips the
+body. Existing literal and stored-name counts continue to work. This extension
+is not yet part of the approved guide or specification.
