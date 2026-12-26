@@ -63,6 +63,6 @@ The number range, lowercase name rules, list caps, depth of 32 blocks and 32 bra
 | --- | --- | --- | --- | --- |
 | Bounded lists: literal, length, read, append, remove, replace | `list of`, `length of`, `item N of`, `add`, `remove item N`, `replace item N` | Implemented | Shared Rust engine; native and WASM | [sazid63/ViLok#51](https://github.com/sazid63/ViLok/pull/51) |
 | Bounded records | Proposal: `set product to record`, `field of product`, `set field of product to value` | Experimental source integration in main; syntax not approved | Shared Rust engine; native and WASM builds pass | [sazid63/ViLok#52](https://github.com/sazid63/ViLok/pull/52) |
-| List iteration | Proposal: `for each name in list`, `end for` | Implemented on draft branch; syntax and mutation rules not approved | Shared Rust engine; native tests and WASM/browser builds pass | Draft |
+| List iteration | Proposal: `for each name in list`, `end for` | Implemented on draft branch; syntax and mutation rules not approved | Shared Rust engine; native tests and WASM/browser builds pass | [Draft PR #4](https://github.com/guide1212-blip/ViLok/pull/4), stacked on record PR #3 |
 | Bounded tasks and returns | None approved | Internal Rust foundation only | Not exposed | #42 |
 | Structured failures | None approved | Internal Rust foundation only | Not exposed | #43 |
