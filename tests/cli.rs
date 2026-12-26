@@ -150,9 +150,14 @@ fn run_executes_a_source_task_through_the_cli() {
     std::fs::write(
         &path,
         "set result to double using 21\n\
+set greeting to hello\n\
 show result\n\
+show greeting\n\
 task double using amount as number\n\
 give back amount * 2\n\
+end task\n\
+task hello\n\
+give back \"Hello\"\n\
 end task",
     )
     .unwrap();
@@ -163,7 +168,7 @@ end task",
         .unwrap();
     std::fs::remove_file(path).unwrap();
     assert!(output.status.success());
-    assert_eq!(output.stdout, b"42\n");
+    assert_eq!(output.stdout, b"42\nHello\n");
 }
 
 #[test]

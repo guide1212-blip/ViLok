@@ -46,9 +46,9 @@ Use the [ViLok board](https://github.com/users/sazid63/projects/2/views/1) and l
 
 - A candidate source-level task slice is on `work/task-source-draft`. Typed
   scalar inputs, private frames, return expressions and assignment calls are
-  connected to the interpreter. Calls between tasks, zero-input tasks,
-  procedures, collection inputs/results and recursion remain out of scope for
-  this draft. See [the proposal](design/program-structure.md#source-level-draft-slice-not-approved).
+  connected to the interpreter. Calls between tasks, no-result procedures,
+  collection inputs/results and recursion remain out of scope for this draft.
+  See [the proposal](design/program-structure.md#source-level-draft-slice-not-approved).
   See also [Draft PR #10](https://github.com/guide1212-blip/ViLok/pull/10).
 
 - Full numeric expressions are accepted as `repeat` counts on

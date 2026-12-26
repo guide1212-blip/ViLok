@@ -805,6 +805,13 @@ fn task_call<'a>(
     let Some(signature) = names.tasks.get(task_name) else {
         return Ok(None);
     };
+    if parts.len() == 1 && signature.parameters.is_empty() {
+        return Ok(Some(ParsedTaskCall {
+            name: task_name,
+            arguments: Vec::new(),
+            return_kind: signature.return_kind,
+        }));
+    }
     if parts.get(1) != Some(&"using") {
         return Err(format!(
             "Call task '{task_name}' with 'using' and its inputs, like 'set result to {task_name} using value'."
@@ -1880,9 +1887,9 @@ fn task_header<'a>(
     task_names: &HashSet<&'a str>,
 ) -> Result<(&'a str, Vec<TaskParameter<'a>>), (usize, String)> {
     let invalid = |message: &str| (raw.line, message.to_string());
-    let [_, task_name, "using", parameters @ ..] = raw.header.as_slice() else {
+    let [_, task_name, header_parts @ ..] = raw.header.as_slice() else {
         return Err(invalid(
-            "Write a task like 'task double using value as number'.",
+            "Write a task like 'task double' or 'task double using value as number'.",
         ));
     };
     if !is_valid_name(task_name) || task_name.len() > 64 {
@@ -1890,9 +1897,17 @@ fn task_header<'a>(
             "Choose a lowercase task name like 'double' or 'split_bill'.",
         ));
     }
+    if header_parts.is_empty() {
+        return Ok((task_name, Vec::new()));
+    }
+    let Some(parameters) = header_parts.strip_prefix(&["using"]) else {
+        return Err(invalid(
+            "Add 'using' before the task inputs, like 'task double using value as number'.",
+        ));
+    };
     if parameters.is_empty() {
         return Err(invalid(
-            "Give each task at least one named input with its kind, like 'task double using value as number'.",
+            "Add an input after 'using', like 'task double using value as number'.",
         ));
     }
     let mut result = Vec::new();

@@ -120,6 +120,13 @@ task sum using left as number, right as number\n\
 give back left + right\n\
 end task";
     assert_eq!(run(nested_argument, ""), "7\n");
+
+    let no_inputs = "set greeting to hello\n\
+show greeting\n\
+task hello\n\
+give back \"Hello\"\n\
+end task";
+    assert_eq!(run(no_inputs, ""), "Hello\n");
 }
 
 #[test]

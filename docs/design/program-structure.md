@@ -73,16 +73,16 @@ task double using amount as number
 end task
 ```
 
-This draft requires at least one explicitly typed `text`, `number` or
-`boolean` input and a final `give back` value of one of those scalar kinds.
+Inputs, when present, have explicit `text`, `number` or `boolean` kinds; a
+task must end with a `give back` value of one of those scalar kinds.
 Definitions go after the main steps, but calls can appear before a definition.
 The checker validates task names, input count and kinds, return values, and
 private task scopes before execution. Calls are assignments, not general
 subexpressions. A task cannot call another task in this first slice; zero-input
-tasks, no-result `do` calls, collections as inputs/results, and recursion are
-not supported. Task-local values are discarded after return. Each call,
-statement and return consumes the ordinary one-million-step run budget, with
-at most 32 inputs and 256 values in a task frame.
+tasks are supported, but no-result `do` calls, collections as inputs/results,
+and recursion are not supported. Task-local values are discarded after return.
+Each call, statement and return consumes the ordinary one-million-step run
+budget, with at most 32 inputs and 256 values in a task frame.
 
 These boundaries are implementation choices for review, not approved language
 rules. The interpreter keeps caller values private; only the task's returned
