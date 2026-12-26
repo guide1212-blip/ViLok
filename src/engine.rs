@@ -122,7 +122,7 @@ enum Action<'a> {
     ListRemove(&'a str, Term<'a>),
     ListReplace(&'a str, Term<'a>, Expression<'a>),
     If(Condition<'a>, Program<'a>, Program<'a>),
-    Repeat(Term<'a>, Program<'a>),
+    Repeat(Expression<'a>, Program<'a>),
     ForEach(&'a str, &'a str, Program<'a>),
 }
 
@@ -702,7 +702,12 @@ impl<'a> Run<'a, '_> {
                     self.block(if matched { yes } else { no })?;
                 }
                 Action::Repeat(times, body) => {
-                    let total = times.number(&self.values);
+                    let total = times
+                        .evaluate(&self.values, self.value_limit, &self.list_budget)
+                        .map_err(|why| fail(&why))?;
+                    let Value::Number(total) = total else {
+                        unreachable!("check requires a number here")
+                    };
                     let Some(total) = total.to_i64() else {
                         return Err(fail("Use a whole number as the repeat count."));
                     };

@@ -48,6 +48,16 @@ fn nested_blocks_accept_blank_lines_and_crlf() {
 }
 
 #[test]
+fn repeat_accepts_checked_numeric_expressions() {
+    let source = "repeat 1 + (1 + 1) times\nshow \"tick\"\nend repeat";
+    assert_eq!(run(source, ""), "tick\ntick\ntick\n");
+
+    let program = check("repeat 1 / 2 times\nshow \"tick\"\nend repeat").unwrap();
+    let error = program.run(&mut &b""[..], &mut Vec::new()).unwrap_err();
+    assert!(error.contains("Line 1: Use a whole number as the repeat count."));
+}
+
+#[test]
 fn price_example() {
     assert_eq!(run(include_str!("../../examples/price.vilok"), ""), "25\n");
 }
