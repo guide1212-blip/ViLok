@@ -1,0 +1,8 @@
+note Start with a short grocery list.
+set groceries to list of "milk", "bread", "eggs"
+show "Items:" with length of groceries
+show "First:" with item 1 of groceries
+add "apples" to groceries
+replace item 2 of groceries with "wholegrain bread"
+remove item 3 from groceries
+show groceries

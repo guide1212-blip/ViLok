@@ -79,6 +79,13 @@ fn gallery_examples_pass_check_and_run_with_expected_output() {
             .unwrap()
             .contains("No discount.")
     );
+
+    let lists = run(EXAMPLES.iter().find(|e| e.id == "lists").unwrap().code, "");
+    assert!(lists.ok, "{}", lists.message);
+    assert_eq!(
+        String::from_utf8(lists.output).unwrap(),
+        "Items: 3\nFirst: milk\nmilk, wholegrain bread, apples\n"
+    );
 }
 
 #[test]
@@ -222,6 +229,17 @@ fn highlighter_is_declarative_and_string_safe() {
     let negative = tokenize_line("set total to a * -2");
     assert!(negative.iter().any(|t| t.kind == "op" && t.text == "*"));
     assert!(negative.iter().any(|t| t.kind == "num" && t.text == "-2"));
+
+    let list = tokenize_line("set scores to list of 80, 91.5\n");
+    assert!(list.iter().any(|t| t.kind == "kw" && t.text == "list"));
+    assert!(list.iter().any(|t| t.kind == "kw" && t.text == "of"));
+    assert!(list.iter().any(|t| t.kind == "num" && t.text == "91.5"));
+    let update = tokenize_line("replace item 1 of scores with 95");
+    assert!(
+        update
+            .iter()
+            .any(|t| t.kind == "cmd" && t.text == "replace")
+    );
 
     let html = highlight_html("note <tag> \"x\"\nshow \"<b>\"");
     assert!(html.contains("<span class=\"tok-comment\">note &lt;tag&gt; &quot;x&quot;</span>"));
@@ -396,8 +414,8 @@ fn site_and_playground_build_and_verify_in_fresh_directories() {
     assert!(built.total_bytes > 0);
     let checked = verify::verify_site(&dist).unwrap();
     assert_eq!(checked.required_artifacts, 28);
-    assert_eq!(checked.search_entries, 28);
-    assert_eq!(checked.query_links, 21);
+    assert_eq!(checked.search_entries, 29);
+    assert_eq!(checked.query_links, 22);
     assert!(checked.checked_links > 600);
 
     let home = fs::read_to_string(dist.join("index.html")).unwrap();

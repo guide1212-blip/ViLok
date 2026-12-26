@@ -1,14 +1,4 @@
-//! Experimental bounded list foundation for a future ViLok release.
-//!
-//! **Not active language syntax.** The parser, checker, runner, terminal
-//! commands and WebAssembly exports do not use this module. The approved 0.3
-//! rules in `docs/specification.md` and the experimental decimal core in
-//! [`crate::decimal`] are unchanged. See
-//! `docs/design/bounded-lists.md` for the choices that still need Sajid.
-//!
-//! The proposed wording is `set basket to an empty list`,
-//! `add "milk" to basket`, `remove "milk" from basket`, `count of basket` and
-//! `for each item in basket`.
+//! Bounded list values used by the ViLok interpreter.
 //!
 //! Guarantees this module provides on its own:
 //!
@@ -95,9 +85,8 @@ impl Default for RunLimits {
 
 /// A list operation failure.
 ///
-/// Each variant carries the limit it hit so the eventual checker can turn it
-/// into one sentence with the exact line. Wording is provisional until Sajid
-/// approves integration.
+/// Each variant carries the limit it hit so the interpreter can report the
+/// failed operation at its source line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ListError {
     /// The list already holds the most items it may hold.
@@ -189,7 +178,7 @@ impl fmt::Display for ListError {
             Self::IndexOutOfRange { index, len } => write!(
                 formatter,
                 "Item number {} does not exist in this list of {len} items. Item numbers start at 1.",
-                index + 1
+                index.saturating_add(1)
             ),
             Self::InvalidText => formatter.write_str(
                 "List text cannot contain control characters. Remove them and try again.",
@@ -299,7 +288,7 @@ impl ListItem for Decimal {
     }
 }
 
-/// The element type the proposed language lists store.
+/// The scalar element type stored by source-language lists.
 ///
 /// It covers the active text and whole-number kinds and the experimental
 /// exact decimal kind. Lists cannot hold other lists.
@@ -524,6 +513,30 @@ impl RunBudget {
         counters.live_text_bytes = counters.live_text_bytes.saturating_sub(text_bytes);
     }
 
+    /// Adjusts the shared text allowance for one replacement without changing
+    /// the live element count.
+    fn replace_text_bytes(&self, old: usize, new: usize) -> Result<(), ListError> {
+        let mut counters = self.counters.borrow_mut();
+        let next = if new >= old {
+            counters
+                .live_text_bytes
+                .checked_add(new - old)
+                .ok_or(ListError::OutOfMemory)?
+        } else {
+            counters
+                .live_text_bytes
+                .checked_sub(old - new)
+                .ok_or(ListError::OutOfMemory)?
+        };
+        if next > self.limits.max_live_text_bytes {
+            return Err(ListError::RunTextTooLong {
+                limit: self.limits.max_live_text_bytes,
+            });
+        }
+        counters.live_text_bytes = next;
+        Ok(())
+    }
+
     /// Charges one element visit.
     fn charge_step(&self) -> Result<(), ListError> {
         let mut counters = self.counters.borrow_mut();
@@ -639,6 +652,19 @@ impl<T: ListItem> List<T> {
     /// The list is unchanged when anything is refused: an invalid item, a
     /// second kind of item, a full list, or a run out of allowance.
     pub fn add(&mut self, item: T) -> Result<(), ListError> {
+        self.insert(self.elements.len(), item)
+    }
+
+    /// Inserts one item at a zero-based position, after every check passes.
+    ///
+    /// Inserting at `len()` appends. A failed call leaves the list unchanged.
+    pub fn insert(&mut self, index: usize, item: T) -> Result<(), ListError> {
+        if index > self.elements.len() {
+            return Err(ListError::IndexOutOfRange {
+                index,
+                len: self.elements.len(),
+            });
+        }
         if !item.is_storable() {
             return Err(ListError::InvalidText);
         }
@@ -674,7 +700,7 @@ impl<T: ListItem> List<T> {
             self.budget.give_back(1, item_bytes);
             return Err(ListError::OutOfMemory);
         }
-        self.elements.push(item);
+        self.elements.insert(index, item);
         self.text_bytes = next_text_bytes;
         if self.kind.is_none() {
             self.kind = item_kind;
@@ -688,11 +714,52 @@ impl<T: ListItem> List<T> {
     /// one item even when the list holds duplicates.
     pub fn remove(&mut self, item: &T) -> Result<T, ListError> {
         let index = self.index_of(item).ok_or(ListError::ItemNotFound)?;
+        self.remove_at(index)
+    }
+
+    /// Removes the item at a zero-based position and gives back its room.
+    pub fn remove_at(&mut self, index: usize) -> Result<T, ListError> {
+        self.get(index)?;
         let removed = self.elements.remove(index);
         let removed_bytes = removed.text_bytes();
         self.text_bytes = self.text_bytes.saturating_sub(removed_bytes);
         self.budget.give_back(1, removed_bytes);
         Ok(removed)
+    }
+
+    /// Replaces the item at a zero-based position after every check passes.
+    ///
+    /// The replacement must have the list's established kind. A failed call
+    /// leaves both the list and shared run counters unchanged.
+    pub fn replace_at(&mut self, index: usize, item: T) -> Result<T, ListError> {
+        let previous = self.get(index)?;
+        if !item.is_storable() {
+            return Err(ListError::InvalidText);
+        }
+        if let (Some(expected), Some(found)) = (self.kind, item.kind())
+            && expected != found
+        {
+            return Err(ListError::MixedKinds { expected, found });
+        }
+        let old_bytes = previous.text_bytes();
+        let new_bytes = item.text_bytes();
+        let next_text_bytes = if new_bytes >= old_bytes {
+            self.text_bytes
+                .checked_add(new_bytes - old_bytes)
+                .ok_or(ListError::OutOfMemory)?
+        } else {
+            self.text_bytes
+                .checked_sub(old_bytes - new_bytes)
+                .ok_or(ListError::OutOfMemory)?
+        };
+        if next_text_bytes > self.limits.max_text_bytes {
+            return Err(ListError::ListTextTooLong {
+                limit: self.limits.max_text_bytes,
+            });
+        }
+        self.budget.replace_text_bytes(old_bytes, new_bytes)?;
+        self.text_bytes = next_text_bytes;
+        Ok(std::mem::replace(&mut self.elements[index], item))
     }
 
     /// Removes every item and gives back all of the list's room.

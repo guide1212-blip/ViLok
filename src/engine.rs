@@ -2,7 +2,9 @@ mod parser;
 
 use crate::budget::{self, AnswerError, AnswerReader, Budgets, LimitedWriter};
 use crate::decimal::{Decimal, DecimalError};
+use crate::list::{ElementKind, List, ListElement, ListLimits, RunBudget};
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::io::{BufRead, Write};
 use std::rc::Rc;
@@ -11,19 +13,41 @@ use std::rc::Rc;
 enum Kind {
     Number,
     Text,
+    List(ElementKind),
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 enum Value {
     Number(Decimal),
     Text(Rc<str>),
+    List(Rc<RefCell<List<ListElement>>>),
 }
 
 impl Value {
-    fn as_text(&self) -> String {
+    fn as_text(&self, limit: usize) -> Result<String, String> {
         match self {
-            Self::Text(text) => text.to_string(),
-            Self::Number(number) => number.to_string(),
+            Self::Text(text) => Ok(text.to_string()),
+            Self::Number(number) => Ok(number.to_string()),
+            Self::List(list) => list
+                .borrow()
+                .display_within(limit)
+                .map_err(|error| error.to_string()),
+        }
+    }
+}
+
+impl PartialEq for Value {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Number(left), Self::Number(right)) => left == right,
+            (Self::Text(left), Self::Text(right)) => left == right,
+            (Self::List(_), Self::List(_))
+            | (Self::Number(_), Self::Text(_))
+            | (Self::Text(_), Self::Number(_))
+            | (Self::Number(_), Self::List(_))
+            | (Self::List(_), Self::Number(_))
+            | (Self::Text(_), Self::List(_))
+            | (Self::List(_), Self::Text(_)) => false,
         }
     }
 }
@@ -46,6 +70,9 @@ enum Expression<'a> {
     Single(Term<'a>),
     Chain(Sign, Vec<Expression<'a>>),
     Round(Box<Expression<'a>>, u32),
+    List(Vec<Term<'a>>),
+    ListLength(&'a str),
+    ListItem(&'a str, Term<'a>),
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -74,6 +101,9 @@ enum Action<'a> {
     Set(&'a str, Expression<'a>),
     Show(Expression<'a>),
     Ask(&'a str, Kind),
+    ListAdd(&'a str, Expression<'a>),
+    ListRemove(&'a str, Term<'a>),
+    ListReplace(&'a str, Term<'a>, Expression<'a>),
     If(Condition<'a>, Program<'a>, Program<'a>),
     Repeat(Term<'a>, Program<'a>),
 }
@@ -122,17 +152,24 @@ fn checked_math(sign: Sign, left: Decimal, right: Decimal) -> Result<Decimal, &'
 }
 
 impl Expression<'_> {
-    fn evaluate(&self, values: &Values, value_limit: usize) -> Result<Value, &'static str> {
+    fn evaluate(
+        &self,
+        values: &Values,
+        value_limit: usize,
+        list_budget: &RunBudget,
+    ) -> Result<Value, String> {
         match self {
             Self::Single(term) => Ok(term.get(values)),
             Self::Round(expression, places) => {
-                let Value::Number(number) = expression.evaluate(values, value_limit)? else {
+                let Value::Number(number) =
+                    expression.evaluate(values, value_limit, list_budget)?
+                else {
                     unreachable!("check requires a number here")
                 };
                 number
                     .round_to(*places)
                     .map(Value::Number)
-                    .map_err(decimal_error)
+                    .map_err(|error| decimal_error(error).to_string())
             }
             Self::Chain(Sign::With, parts) => {
                 let mut joined = String::new();
@@ -140,28 +177,107 @@ impl Expression<'_> {
                     if index > 0 {
                         joined.push(' ');
                     }
-                    let text = part.evaluate(values, value_limit)?.as_text();
+                    let text = part
+                        .evaluate(values, value_limit, list_budget)?
+                        .as_text(value_limit)?;
                     if joined.len().saturating_add(text.len()) > value_limit {
-                        return Err("The joined text is too large. Use shorter text.");
+                        return Err("The joined text is too large. Use shorter text.".into());
                     }
                     joined.push_str(&text);
                 }
                 Ok(Value::Text(joined.into()))
             }
             Self::Chain(sign, parts) => {
-                let Value::Number(mut total) = parts[0].evaluate(values, value_limit)? else {
+                let Value::Number(mut total) =
+                    parts[0].evaluate(values, value_limit, list_budget)?
+                else {
                     unreachable!("check requires a number here")
                 };
                 for part in &parts[1..] {
-                    let Value::Number(right) = part.evaluate(values, value_limit)? else {
+                    let Value::Number(right) = part.evaluate(values, value_limit, list_budget)?
+                    else {
                         unreachable!("check requires a number here")
                     };
-                    total = checked_math(*sign, total, right)?;
+                    total = checked_math(*sign, total, right).map_err(str::to_string)?;
                 }
                 Ok(Value::Number(total))
             }
+            Self::List(items) => {
+                let mut list = List::new(ListLimits::default(), list_budget);
+                for item in items {
+                    let element = list_element(item.get(values))?;
+                    list.add(element).map_err(|error| error.to_string())?;
+                }
+                Ok(Value::List(Rc::new(RefCell::new(list))))
+            }
+            Self::ListLength(name) => {
+                let Some(Value::List(list)) = values.get(name) else {
+                    unreachable!("check requires a list here")
+                };
+                let length = i64::try_from(list.borrow().len())
+                    .map_err(|_| "This list is too long to count.".to_string())?;
+                Ok(Value::Number(Decimal::from(length)))
+            }
+            Self::ListItem(name, index) => {
+                let Some(Value::List(list)) = values.get(name) else {
+                    unreachable!("check requires a list here")
+                };
+                let list = list.borrow();
+                let index = list_index(index.number(values))?;
+                let index = checked_list_index(index, list.len())?;
+                let item = list.get(index).map_err(|error| error.to_string())?.clone();
+                Ok(value_from_list_element(item))
+            }
         }
     }
+}
+
+fn list_element(value: Value) -> Result<ListElement, String> {
+    match value {
+        Value::Text(text) => Ok(ListElement::text_rc(text)),
+        Value::Number(number) => Ok(ListElement::decimal(number)),
+        Value::List(_) => Err("Lists cannot contain other lists.".into()),
+    }
+}
+
+fn value_from_list_element(value: ListElement) -> Value {
+    match value {
+        ListElement::Text(text) => Value::Text(text),
+        ListElement::Number(number) => Value::Number(Decimal::from(number)),
+        ListElement::Decimal(number) => Value::Number(number),
+    }
+}
+
+fn list_index(index: Decimal) -> Result<i64, String> {
+    let Some(index) = index.to_i64() else {
+        return Err("Use a positive whole number for an item number, like 1.".into());
+    };
+    if index <= 0 {
+        return Err("Item numbers start at 1. Use a positive whole number.".into());
+    }
+    Ok(index - 1)
+}
+
+fn checked_list_index(index: i64, len: usize) -> Result<usize, String> {
+    let requested = index + 1;
+    let len = i64::try_from(len).unwrap_or(i64::MAX);
+    if requested > len {
+        return Err(format!(
+            "Item number {requested} does not exist in this list of {len} items. Item numbers start at 1."
+        ));
+    }
+    usize::try_from(index)
+        .map_err(|_| "Use a positive whole number for an item number, like 1.".into())
+}
+
+fn list_value_mut<'a>(
+    values: &'a mut Values<'_>,
+    name: &str,
+) -> &'a mut Rc<RefCell<List<ListElement>>> {
+    let Some(Value::List(list)) = values.get_mut(name) else {
+        unreachable!("check requires a list here")
+    };
+    list
 }
 
 impl Comparison<'_> {
@@ -206,6 +322,7 @@ struct Run<'a, 'io> {
     reader: AnswerReader<'io>,
     output: LimitedWriter<'io>,
     value_limit: usize,
+    list_budget: RunBudget,
     started: usize,
     completed: usize,
 }
@@ -305,18 +422,16 @@ impl<'a> Run<'a, '_> {
             match action {
                 Action::Set(name, expression) => {
                     let value = expression
-                        .evaluate(&self.values, self.value_limit)
-                        .map_err(fail)?;
+                        .evaluate(&self.values, self.value_limit, &self.list_budget)
+                        .map_err(|why| fail(&why))?;
                     self.values.insert(name, value);
                 }
                 Action::Show(expression) => {
                     let value = expression
-                        .evaluate(&self.values, self.value_limit)
-                        .map_err(fail)?;
-                    let wrote = match value {
-                        Value::Text(text) => writeln!(self.output, "{text}"),
-                        Value::Number(n) => writeln!(self.output, "{n}"),
-                    };
+                        .evaluate(&self.values, self.value_limit, &self.list_budget)
+                        .map_err(|why| fail(&why))?;
+                    let text = value.as_text(self.value_limit).map_err(|why| fail(&why))?;
+                    let wrote = writeln!(self.output, "{text}");
                     if wrote.is_err() {
                         let why = self.write_error();
                         return Err(fail(&why));
@@ -325,6 +440,37 @@ impl<'a> Run<'a, '_> {
                 Action::Ask(name, kind) => {
                     let answer = self.ask(name, *kind).map_err(|why| fail(&why))?;
                     self.values.insert(name, answer);
+                }
+                Action::ListAdd(name, expression) => {
+                    let value = expression
+                        .evaluate(&self.values, self.value_limit, &self.list_budget)
+                        .map_err(|why| fail(&why))?;
+                    let element = list_element(value).map_err(|why| fail(&why))?;
+                    list_value_mut(&mut self.values, name)
+                        .borrow_mut()
+                        .add(element)
+                        .map_err(|error| fail(&error.to_string()))?;
+                }
+                Action::ListRemove(name, index) => {
+                    let index = list_index(index.number(&self.values)).map_err(|why| fail(&why))?;
+                    let mut list = list_value_mut(&mut self.values, name).borrow_mut();
+                    let index = checked_list_index(index, list.len()).map_err(|why| fail(&why))?;
+                    list.remove_at(index)
+                        .map_err(|error| fail(&error.to_string()))?;
+                }
+                Action::ListReplace(name, index, expression) => {
+                    let index = list_index(index.number(&self.values)).map_err(|why| fail(&why))?;
+                    let list = list_value_mut(&mut self.values, name).borrow();
+                    let index = checked_list_index(index, list.len()).map_err(|why| fail(&why))?;
+                    drop(list);
+                    let value = expression
+                        .evaluate(&self.values, self.value_limit, &self.list_budget)
+                        .map_err(|why| fail(&why))?;
+                    let element = list_element(value).map_err(|why| fail(&why))?;
+                    list_value_mut(&mut self.values, name)
+                        .borrow_mut()
+                        .replace_at(index, element)
+                        .map_err(|error| fail(&error.to_string()))?;
                 }
                 Action::If(condition, yes, no) => {
                     let matched = condition.evaluate(&self.values);
@@ -387,6 +533,7 @@ impl<'a> Program<'a> {
             reader: AnswerReader::new(input, budgets),
             output: LimitedWriter::new(output, budgets.output_bytes),
             value_limit: budgets.value_bytes,
+            list_budget: RunBudget::new(),
             started: 0,
             completed: 0,
         };

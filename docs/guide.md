@@ -39,6 +39,20 @@ end if
 
 Compare with `is`, `is not`, `is more than`, `is less than`, `is at least` or `is at most`. The four ordering words work on numbers only; `is` and `is not` compare two numbers or two pieces of text, and capitalization matters. Join whole checks with `and` or with `or`, never both in one `if`: `if age is at least 13 and age is at most 19`. Leave out `otherwise` and its lines if you only need the first choice. Indent to help readers. Always write the closing words.
 
+## Keep a list
+
+```text
+set groceries to list of "milk", "bread", "eggs"
+show "Items:" with length of groceries
+show item 1 of groceries
+add "apples" to groceries
+replace item 2 of groceries with "wholegrain bread"
+remove item 3 from groceries
+show groceries
+```
+
+`list of` makes a list of text or numbers, all one kind. Item numbers start at 1. `add` puts an item at the end; `remove` and `replace` use an existing item number. A missing item is an error. A list literal needs an item; lists cannot be nested, compared or copied to another name yet, and `for each` has not been added.
+
 ## Change the quiz
 
 Open `examples/quiz.vilok`. Change the question to `What is 6 + 6?`, the expected answer to `12`, and the hint to `The answer is 12.` Save the file. From the repository folder, run `cargo run -- run examples/quiz.vilok`.

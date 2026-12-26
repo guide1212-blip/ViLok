@@ -74,6 +74,22 @@ set price to price + 5
 show price"#,
     },
     Example {
+        id: "lists",
+        category: "Practical examples",
+        title: "Grocery list",
+        difficulty: "Beginner+",
+        description: "Creates a bounded list, reads its length and items, and safely updates it.",
+        expected: "Prints the starting item count, the first item, and the updated grocery list.",
+        default_input: "",
+        code: r#"set groceries to list of "milk", "bread", "eggs"
+show "Items:" with length of groceries
+show "First:" with item 1 of groceries
+add "apples" to groceries
+replace item 2 of groceries with "wholegrain bread"
+remove item 3 from groceries
+show groceries"#,
+    },
+    Example {
         id: "shopping",
         category: "Practical examples",
         title: "Shopping total",

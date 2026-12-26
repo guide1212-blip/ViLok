@@ -1,11 +1,13 @@
 use super::{content::is_note_line, escape_html, json_string};
 
 const BLOCK_WORDS: &[&str] = &["if", "otherwise", "repeat", "times"];
-const CMD_WORDS: &[&str] = &["set", "show", "ask"];
+const CMD_WORDS: &[&str] = &["set", "show", "ask", "add", "remove", "replace"];
 const OP_WORDS: &[&str] = &[
-    "to", "is", "not", "more", "less", "than", "at", "least", "most", "and", "or", "with",
+    "to", "from", "is", "not", "more", "less", "than", "at", "least", "most", "and", "or", "with",
 ];
-const KW_WORDS: &[&str] = &["for", "text", "a", "number", "as", "note"];
+const KW_WORDS: &[&str] = &[
+    "for", "text", "a", "number", "as", "note", "list", "length", "item", "of",
+];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Token {
@@ -88,6 +90,12 @@ pub fn tokenize_line(line: &str) -> Vec<Token> {
             while j < len && chars[j].is_ascii_digit() {
                 j += 1;
             }
+            if j + 1 < len && chars[j] == '.' && chars[j + 1].is_ascii_digit() {
+                j += 2;
+                while j < len && chars[j].is_ascii_digit() {
+                    j += 1;
+                }
+            }
             tokens.push(Token {
                 kind: "num",
                 text: text_of(&chars[i..j]),
@@ -115,6 +123,12 @@ pub fn tokenize_line(line: &str) -> Vec<Token> {
             let mut j = i + 1;
             while j < len && chars[j].is_ascii_digit() {
                 j += 1;
+            }
+            if j + 1 < len && chars[j] == '.' && chars[j + 1].is_ascii_digit() {
+                j += 2;
+                while j < len && chars[j].is_ascii_digit() {
+                    j += 1;
+                }
             }
             tokens.push(Token {
                 kind: "num",
