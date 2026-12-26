@@ -4,7 +4,7 @@ Proposal, not decided. Today ViLok has whole numbers and text ([specification](.
 
 ## Principles
 
-- **No type declarations.** A name's kind comes from its first value and never changes. This already works and beginners don't need words like "type" or "string".
+- **Type inference stays the default.** A name's kind comes from its first value and never changes. An optional scalar declaration syntax is a separate, unapproved proposal in `work/explicit-types-draft`.
 - **No automatic conversion.** Text never turns into a number or back by itself. **decided** for text and numbers; extended here to every kind.
 - **No "nothing" value.** The checker already guarantees a name has a value before it's used. Things that might be missing (a file, a list item) fail with a clear message and can be caught with `try` ([error handling](error-handling.md)).
 
@@ -59,6 +59,23 @@ those words unavailable as names.
 The draft uses short-circuit evaluation for `and` and `or`. Whether bare
 `if done` should be accepted, and whether `yes`/`no` or `true`/`false` is the
 canonical spelling, remain open.
+
+### Optional scalar type declarations (open proposal)
+
+The `work/explicit-types-draft` branch proposes annotations for text, numbers
+and yes/no values. They are optional checks, not conversions; ordinary inferred
+assignments remain valid.
+
+```text
+set name as text to "Maya"
+set count as number to 5
+set active as boolean to yes
+```
+
+The checker rejects a value whose kind differs from the annotation and reports
+both kinds. Repeating the annotation on a later `set` is allowed only when the
+value and the name keep the same kind. List, record and optional-value
+annotations are not included in this slice and need a separate design.
 
 ### Lists
 

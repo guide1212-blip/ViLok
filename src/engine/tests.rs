@@ -829,6 +829,36 @@ fn boolean_expressions_allow_grouping_but_keep_and_or_separate() {
 }
 
 #[test]
+fn explicit_scalar_type_declarations_check_values_without_replacing_inference() {
+    let source = "set name as text to \"Maya\"\n\
+set age as number to 18\n\
+set adult as boolean to age is at least 18\n\
+set adult as boolean to no\n\
+show name\n\
+show age\n\
+show adult";
+    assert_eq!(run(source, ""), "Maya\n18\nno\n");
+    assert_eq!(run("set inferred to yes\nshow inferred", ""), "yes\n");
+    rejects(
+        "set total as number to \"5\"",
+        "'total' is declared as number, but the value is text.",
+    );
+    rejects(
+        "set ready as boolean to 1",
+        "'ready' is declared as boolean, but the value is numbers.",
+    );
+    rejects(
+        "set value as decimal to 1",
+        "Choose 'text', 'number' or 'boolean' after 'as'.",
+    );
+    rejects(
+        "set value as number",
+        "Add 'to' and a value, like 'set value as number to 18'.",
+    );
+    rejects("set value as number to", "Add a value after 'to'");
+}
+
+#[test]
 fn yes_no_values_work_with_bounded_lists() {
     let source = "set flags to list of yes, no\n\
 add yes to flags\n\
